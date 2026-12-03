@@ -87,38 +87,26 @@ internal fun clientJarPath(
     version: String,
 ) = getVanillaExtractJarPath(cacheDirectory, version, "client")
 
-private val fallbackLocks = ConcurrentHashMap<Path, Lock>()
+private val processLocks = ConcurrentHashMap<Path, ReentrantLock>()
 
 @Blocking
 private fun withLock(path: Path, action: () -> Unit) {
-    if (path.notExists()) {
-        path.createFile()
+    val processLock = processLocks.computeIfAbsent(path) {
+        ReentrantLock()
     }
 
-    FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-        while (true) {
-            val lock = try {
-                channel.tryLock()
-            } catch (_: OverlappingFileLockException) {
-                fallbackLocks.computeIfAbsent(path) {
-                    ReentrantLock()
-                }.withLock {
-                    action()
+    processLock.withLock {
+        if (processLock.holdCount > 1) {
+            return action()
+        }
+
+        FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            while (true) {
+                channel.tryLock()?.use {
+                    return action()
                 }
 
-                return
-            }
-
-            if (lock == null) {
-                sleep(1000)
-                continue
-            }
-
-            try {
-                action()
-                return
-            } finally {
-                lock.release()
+                sleep(50)
             }
         }
     }
@@ -168,14 +156,14 @@ fun cacheExpensiveOperation(
         .resolve(operationName)
         .resolve(directoryName)
 
-    val allCached = outputPaths.all {
-        cachedOperationDirectoryName.resolve(it.name).exists()
-    }
-
     cachedOperationDirectoryName.createDirectories()
 
     withLock(cachedOperationDirectoryName.resolve("lock")) {
         val outputPaths = outputPaths.toList()
+
+        val allCached = outputPaths.all {
+            cachedOperationDirectoryName.resolve(it.name).exists()
+        }
 
         if (allCached) {
             for (outputPath in outputPaths) {
