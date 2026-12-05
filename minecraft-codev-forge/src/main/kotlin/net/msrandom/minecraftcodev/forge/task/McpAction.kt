@@ -145,13 +145,16 @@ private fun executeStep(
     }
 }
 
+// Legacy apply mode emits a sparse jar by default. Modern patch mode already emits the full jar.
+internal fun completePatchArguments(args: List<String>): List<String> =
+    if ("--apply" in args && "--clean" in args) args + listOf("--unpatched", "--data").filterNot { it in args } else args
+
 private fun patchStep(input: Step.LibraryStep, userdev: UserdevConfig, userdevFile: File): Step.LibraryStep {
     val output = Files.createTempFile("patched", ".jar")
 
     return Step.LibraryStep(
         "patch",
-        // Complete the patch input before downstream namespace transforms, preserving deletions and patched definitions.
-        (userdev.binpatcher.args + listOf("--unpatched", "--data")).map {
+        completePatchArguments(userdev.binpatcher.args).map {
             if (it.startsWith("{")) {
                 when (it.substring(1, it.length - 1)) {
                     "patch" -> {

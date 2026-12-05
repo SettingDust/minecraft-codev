@@ -1,5 +1,7 @@
 package net.msrandom.minecraftcodev.forge
 
+import net.msrandom.minecraftcodev.forge.task.completePatchArguments
+
 import org.gradle.testkit.runner.GradleRunner
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -18,6 +20,16 @@ private fun patchedMinecraftArguments(pathName: String): List<String> {
 }
 
 class PatchedMinecraftTests {
+    @Test fun `preserve userdev patch dialect and complete legacy output`() {
+        val legacy = listOf("--clean", "{clean}", "--output", "{output}", "--apply", "{patch}")
+        val modern = listOf("--patch", "--base", "{clean}", "--base-type", "JOINED", "--output", "{output}", "--patches", "{patch}")
+        val complete = legacy + listOf("--unpatched", "--data")
+        org.junit.jupiter.api.Assertions.assertEquals(complete, completePatchArguments(legacy))
+        org.junit.jupiter.api.Assertions.assertEquals(complete, completePatchArguments(legacy + "--unpatched"))
+        org.junit.jupiter.api.Assertions.assertEquals(complete, completePatchArguments(complete))
+        org.junit.jupiter.api.Assertions.assertEquals(modern, completePatchArguments(modern))
+    }
+
     private fun test(pathName: String) {
         GradleRunner.create()
             .withProjectDir(File(pathName))
