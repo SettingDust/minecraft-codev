@@ -63,6 +63,8 @@ abstract class RemapJar : Jar() {
                 input.getAsPath(),
                 archiveFile.get().toPath(),
                 classpath,
+                cacheDirectory.getAsPath(),
+                this.mappings.getAsPath(),
             )
         }
     }

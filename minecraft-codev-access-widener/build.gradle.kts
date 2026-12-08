@@ -22,4 +22,7 @@ dependencies {
 
 tasks.test {
     dependsOn(tasks.pluginUnderTestMetadata)
+    javaLauncher.set(javaToolchains.launcherFor {
+        languageVersion.set(JavaLanguageVersion.of(JavaVersion.current().majorVersion))
+    })
 }

@@ -1,6 +1,6 @@
 package net.msrandom.minecraftcodev.remapper
 
-import net.msrandom.minecraftcodev.core.utils.cacheExpensiveOperation
+import net.msrandom.minecraftcodev.core.utils.cacheOrderedOperation
 import net.msrandom.minecraftcodev.core.utils.getAsPath
 import net.msrandom.minecraftcodev.core.utils.zipFileSystem
 import net.msrandom.minecraftcodev.includes.includedJarListingRules
@@ -105,13 +105,15 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
         val inputPath = input.toPath()
 
         val cacheKey = buildList<Any> {
-            add("$sourceNamespace-$targetNamespace")
+            add("transform-with-nested-jars")
+            add(sourceNamespace)
+            add(targetNamespace)
             addAll(classpath.map { it.toPath() })
             add(parameters.mappings.getAsPath())
             add(inputPath)
         }
 
-        cacheExpensiveOperation(parameters.cacheDirectory.getAsPath(), "remap-$REMAP_OPERATION_VERSION", cacheKey, output.toPath()) { (output) ->
+        cacheOrderedOperation(parameters.cacheDirectory.getAsPath(), "remap-$REMAP_OPERATION_VERSION", cacheKey, output.toPath()) { (output) ->
             println("Remapping mod $input from $sourceNamespace to $targetNamespace")
 
             val mappings = loadCachedMappingFile(parameters.mappings.getAsPath())
@@ -123,6 +125,8 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
                 inputPath,
                 output,
                 classpath,
+                parameters.cacheDirectory.getAsPath(),
+                parameters.mappings.getAsPath(),
             )
 
             zipFileSystem(output).use { outputFs ->
@@ -133,13 +137,14 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
                         val path = outputFs.getPath(includedJar)
 
                         val cacheKey = buildList<Any> {
-                            add("$sourceNamespace-$targetNamespace")
+                            add(sourceNamespace)
+                            add(targetNamespace)
                             addAll(classpath.map { it.toPath() })
                             add(parameters.mappings.getAsPath())
                             add(path)
                         }
 
-                        cacheExpensiveOperation(
+                        cacheOrderedOperation(
                             parameters.cacheDirectory.getAsPath(),
                             "remap-$REMAP_OPERATION_VERSION",
                             cacheKey,
@@ -158,6 +163,8 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
                                 input,
                                 output,
                                 classpath,
+                                parameters.cacheDirectory.getAsPath(),
+                                parameters.mappings.getAsPath(),
                             )
                         }
                     }

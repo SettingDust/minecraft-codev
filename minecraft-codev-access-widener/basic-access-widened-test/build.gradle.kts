@@ -1,6 +1,5 @@
-import net.msrandom.minecraftcodev.accesswidener.dependency.accessWidened
-import net.msrandom.minecraftcodev.core.MinecraftType
-import net.msrandom.minecraftcodev.core.dependency.minecraft
+import net.msrandom.minecraftcodev.accesswidener.AccessWiden
+import net.msrandom.minecraftcodev.core.task.ResolveMinecraftCommon
 
 plugins {
     java
@@ -10,7 +9,6 @@ plugins {
 repositories {
     maven(url = "https://libraries.minecraft.net/")
     mavenCentral()
-    minecraft()
 }
 
 val printCompileClasspath by tasks.registering {
@@ -24,7 +22,15 @@ java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(17))
 }
 
+val resolveCommon by tasks.registering(ResolveMinecraftCommon::class) {
+    minecraftVersion.set("1.18.2")
+}
+
+val widenMinecraft by tasks.registering(AccessWiden::class) {
+    inputFile.set(resolveCommon.flatMap { it.output })
+    accessWideners.from(layout.projectDirectory.file("test.accessWidener"))
+}
+
 dependencies {
-    accessWideners(files("test.accessWidener"))
-    implementation(minecraft(MinecraftType.Common, "1.18.2").accessWidened)
+    implementation(files(widenMinecraft.flatMap { it.outputFile }))
 }

@@ -12,6 +12,8 @@ gradlePlugin {
 }
 
 dependencies {
+    implementation("com.dynatrace.hash4j:hash4j:0.31.0")
+    implementation("org.apache.commons:commons-compress:1.28.0")
     implementation(projects.minecraftCodevCore.sideAnnotations)
 
     api(group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version = "1.3.3")
