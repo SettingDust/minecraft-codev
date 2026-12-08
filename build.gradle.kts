@@ -8,8 +8,6 @@ plugins {
     kotlin("plugin.serialization") version embeddedKotlinVersion apply false
     id("org.jlleitschuh.gradle.ktlint") version "12.1.0" apply false
     id("org.jetbrains.intellij.platform") version "2.6.0" apply false
-    `java-gradle-plugin`
-    `maven-publish`
 }
 
 // Keep the cross-project publisher and its non-cacheable lifecycle local to CI invocations.
@@ -71,7 +69,7 @@ childProjects.values.forEach { project ->
             testRuntimeOnly(group = "org.junit.jupiter", name = "junit-jupiter-engine")
         }
 
-        publishing {
+        extensions.configure<PublishingExtension> {
             repositories {
                 mavenLocal()
 
