@@ -116,6 +116,64 @@ class RemapCacheTests {
         assertEquals(2, operationCount(cache), "namespace and path-only keys share the restored operation but remain distinct")
     }
 
+    @Test
+    fun changingOneIndependentClassReusesItsSibling() {
+        val fixture = fixture()
+        val cache = root.resolve("class-cache")
+        val sibling = type("B", "java/lang/Object", method = true)
+        fun input(constant: Int) = jar(fixture.input, mapOf(
+            "sample/A.class" to type("A", "java/lang/Object", method = true, constant = constant),
+            "sample/B.class" to sibling,
+        ))
+        fun entries() = Files.walk(cache.resolve("remap-classes")).use { paths -> paths.filter(Files::isRegularFile).count() }
+        input(Opcodes.ICONST_1)
+        val initial = contents(task(fixture, cache))
+        assertEquals(2L, entries())
+        input(Opcodes.ICONST_2)
+        val hot = contents(task(fixture, cache))
+        assertEquals(3L, entries())
+        assertNotEquals(initial.getValue("sample/A.class"), hot.getValue("sample/A.class"))
+        assertEquals(initial.getValue("sample/B.class"), hot.getValue("sample/B.class"))
+        assertEquals(contents(task(fixture, root.resolve("cold-independent"))), hot)
+    }
+
+    @Test
+    fun resourceChangesReuseInheritedClassesAndRefmapsBypassClassCache() {
+        val fixture = fixture()
+        val cache = root.resolve("resource-cache")
+        val child = type("Child", "sample/Parent", invoke = true)
+        fun input(value: String, refmap: Boolean = false) {
+            jar(fixture.input, buildMap {
+                put("sample/Child.class", child)
+                put("data/value.txt", value.toByteArray())
+                if (refmap) put("mod-refmap.json", "{}".toByteArray())
+            })
+        }
+        input("one")
+        val initial = task(fixture, cache)
+        assertInvocation(initial, "left")
+        input("two")
+        val hot = task(fixture, cache)
+        assertInvocation(hot, "left")
+        assertEquals("two".toByteArray().toList(), contents(hot).getValue("data/value.txt"))
+        assertEquals(contents(task(fixture, root.resolve("cold-resource"))), contents(hot))
+        input("three", refmap = true)
+        val bypassCache = root.resolve("refmap-cache")
+        assertInvocation(task(fixture, bypassCache), "left")
+        assertEquals(false, Files.exists(bypassCache.resolve("remap-classes")))
+    }
+
+    @Test
+    fun transformProcessesNestedJarAfterTaskPopulatesSharedCache() {
+        val fixture = fixture()
+        val cache = root.resolve("shared-entry-points")
+        val plain = task(fixture, cache)
+        assertInvocation(nested(plain), "m")
+        val transformed = transform(fixture, cache)
+        assertInvocation(nested(transformed), "left")
+        assertEquals(contents(transform(fixture, root.resolve("cold-transform"))), contents(transformed))
+    }
+
     private data class Fixture(val input: Path, val mappings: Path, val classpath: Path)
 
     private fun fixture(): Fixture {
@@ -145,7 +203,7 @@ class RemapCacheTests {
         jar(path, entries)
     }
 
-    private fun type(name: String, parent: String, method: Boolean = false, invoke: Boolean = false): ByteArray {
+    private fun type(name: String, parent: String, method: Boolean = false, invoke: Boolean = false, constant: Int = Opcodes.ICONST_1): ByteArray {
         val writer = ClassWriter(0)
         writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "sample/$name", null, parent, null)
         if (method || invoke) {
@@ -155,7 +213,7 @@ class RemapCacheTests {
                 visitor.visitVarInsn(Opcodes.ALOAD, 0)
                 visitor.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "sample/$name", "m", "()I", false)
             } else {
-                visitor.visitInsn(Opcodes.ICONST_1)
+                visitor.visitInsn(constant)
             }
             visitor.visitInsn(Opcodes.IRETURN)
             visitor.visitMaxs(1, 1)

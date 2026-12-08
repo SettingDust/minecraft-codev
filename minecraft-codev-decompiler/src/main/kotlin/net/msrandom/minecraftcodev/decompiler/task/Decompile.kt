@@ -1,6 +1,7 @@
 package net.msrandom.minecraftcodev.decompiler.task
 
-import net.msrandom.minecraftcodev.core.utils.cacheExpensiveOperation
+import net.msrandom.minecraftcodev.core.utils.ClassResultCache
+import net.msrandom.minecraftcodev.core.utils.cacheOrderedOperation
 import net.msrandom.minecraftcodev.core.utils.getAsPath
 import net.msrandom.minecraftcodev.core.utils.getLocalCacheDirectoryProvider
 import net.msrandom.minecraftcodev.decompiler.SourcesGenerator
@@ -10,26 +11,20 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
-import org.gradle.api.tasks.CompileClasspath
-import org.gradle.api.tasks.InputFile
-import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
-import java.io.File
 
-const val DECOMPILE_OPERATION_VERSION = 1
+const val DECOMPILE_OPERATION_VERSION = 3
 
 @CacheableTask
 abstract class Decompile : DefaultTask() {
     abstract val inputFile: RegularFileProperty
         @Classpath
-        @InputFile
         get
 
     abstract val classpath: ConfigurableFileCollection
-        @CompileClasspath
-        @InputFiles
+        @Classpath
         get
 
     abstract val outputFile: RegularFileProperty
@@ -54,8 +49,12 @@ abstract class Decompile : DefaultTask() {
     fun decompile() {
         val input = inputFile.getAsPath()
 
-        cacheExpensiveOperation(cacheDirectory.getAsPath(), "decompile-$DECOMPILE_OPERATION_VERSION", listOf(input), outputFile.getAsPath()) { (output) ->
-            SourcesGenerator.decompile(input, output, classpath.map(File::toPath))
+        val libraries = classpath.files.map { it.toPath() }
+        val directory = cacheDirectory.getAsPath()
+        cacheOrderedOperation(directory, "decompile-$DECOMPILE_OPERATION_VERSION", listOf(input) + libraries, outputFile.getAsPath()) { (output) ->
+            val cache = ClassResultCache(directory.resolve("vineflower-groups-$DECOMPILE_OPERATION_VERSION"))
+            SourcesGenerator.decompile(input, output, libraries, cache)
+            logger.lifecycle("Vineflower group cache hits {}", cache.summary())
         }
     }
 }

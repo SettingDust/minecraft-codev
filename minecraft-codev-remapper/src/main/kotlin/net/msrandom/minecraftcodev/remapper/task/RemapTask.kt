@@ -1,6 +1,6 @@
 package net.msrandom.minecraftcodev.remapper.task
 
-import net.msrandom.minecraftcodev.core.utils.cacheExpensiveOperation
+import net.msrandom.minecraftcodev.core.utils.cacheOrderedOperation
 import net.msrandom.minecraftcodev.core.utils.getAsPath
 import net.msrandom.minecraftcodev.core.utils.getGlobalCacheDirectoryProvider
 import net.msrandom.minecraftcodev.remapper.JarRemapper
@@ -80,13 +80,14 @@ abstract class RemapTask : DefaultTask() {
     @TaskAction
     fun remap() {
         val cacheKey = buildList<Any> {
-            add("${sourceNamespace.get()}-${targetNamespace.get()}")
+            add(sourceNamespace.get())
+            add(targetNamespace.get())
             addAll(classpath.map { it.toPath() })
             add(mappings.getAsPath())
             add(inputFile.getAsPath())
         }
 
-        cacheExpensiveOperation(cacheDirectory.getAsPath(), "remap-$REMAP_OPERATION_VERSION", cacheKey, outputFile.getAsPath()) { (output) ->
+        cacheOrderedOperation(cacheDirectory.getAsPath(), "remap-$REMAP_OPERATION_VERSION", cacheKey, outputFile.getAsPath()) { (output) ->
             val mappings = loadCachedMappingFile(mappings.getAsPath())
 
             JarRemapper.remap(
@@ -96,6 +97,8 @@ abstract class RemapTask : DefaultTask() {
                 inputFile.getAsPath(),
                 output,
                 classpath,
+                cacheDirectory.getAsPath(),
+                this.mappings.getAsPath(),
             )
         }
     }

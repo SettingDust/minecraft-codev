@@ -1,6 +1,9 @@
 package net.msrandom.minecraftcodev.core.utils
 
-import com.google.common.hash.Hashing
+import com.dynatrace.hash4j.file.FileHashing
+import com.dynatrace.hash4j.hashing.Hashing
+import com.google.common.hash.Hashing as LegacyHashing
+import org.gradle.api.logging.Logging
 import kotlinx.coroutines.*
 import org.gradle.api.Project
 import org.gradle.api.artifacts.repositories.RepositoryResourceAccessor
@@ -13,7 +16,6 @@ import java.io.InputStream
 import java.lang.Thread.sleep
 import java.nio.channels.FileChannel
 import java.nio.channels.OverlappingFileLockException
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -117,21 +119,49 @@ private fun withLock(path: Path, action: () -> Unit) {
     }
 }
 
+// Imohash reuses a mutable hash stream and buffer for every input.
+internal val fullFileHasher = ThreadLocal.withInitial { FileHashing.imohash1_0_2(0, Long.MAX_VALUE) }
+private val operationLogger = Logging.getLogger("MinecraftCodevCache")
+
+private fun directoryHash(root: Path) = Hashing.xxh3_128().hashStream().apply {
+    Files.walk(root, java.nio.file.FileVisitOption.FOLLOW_LINKS).use { entries ->
+        val files = entries.filter { Files.isRegularFile(it) }.iterator().asSequence()
+            .map { it to root.relativize(it).invariantSeparatorsPathString }.sortedBy { it.second }
+        for ((file, relativeName) in files) {
+            putString(relativeName).putBytes(fullFileHasher.get().hashFileTo128Bits(file).toByteArray())
+        }
+    }
+}.get()
+
+/** Hashes ordered string, file and directory inputs, preserving their types and multiplicity. */
+fun operationCacheKey(cacheKey: Iterable<Any>): String {
+    val hashes = runBlocking(Dispatchers.IO) {
+        cacheKey.map { input ->
+            async {
+                when (input) {
+                    is Path -> if (Files.isDirectory(input)) 2 to directoryHash(input) else 0 to fullFileHasher.get().hashFileTo128Bits(input)
+                    is String -> 1 to Hashing.xxh3_128().hashBytesTo128Bits(input.toByteArray())
+                    else -> error("Unsupported cache key type ${input::class.qualifiedName}")
+                }
+            }
+        }.awaitAll()
+    }
+    val combined = Hashing.xxh3_128().hashStream()
+    for ((type, hash) in hashes) {
+        combined.putByte(type.toByte()).putBytes(hash.toByteArray())
+    }
+    return combined.get().toString().removePrefix("0x")
+}
+
 @Suppress("UnstableApiUsage")
-fun cacheExpensiveOperation(
-    cacheDirectory: Path,
-    operationName: String,
-    cacheKey: Iterable<Any>,
-    vararg outputPaths: Path,
-    generate: (List<Path>) -> Unit,
-) {
+private fun legacyOperationKey(cacheKey: Iterable<Any>): String {
     val hashes = runBlocking(Dispatchers.IO) {
         coroutineScope {
             cacheKey.map {
                 async {
                     when (it) {
                         is Path -> hashFile(it)
-                        is String -> Hashing.murmur3_32_fixed().hashString(it, StandardCharsets.UTF_8)
+                        is String -> LegacyHashing.murmur3_32_fixed().hashString(it, Charsets.UTF_8)
                         else -> error("Unsupported cache key type ${it::class.qualifiedName}")
                     }
                 }
@@ -152,13 +182,38 @@ fun cacheExpensiveOperation(
         }
     }
 
-    val cumulativeHasher = Hashing.murmur3_32_fixed().newHasher()
+    val cumulativeHasher = LegacyHashing.murmur3_32_fixed().newHasher()
 
     for (hash in hashes) {
         cumulativeHasher.putBytes(hash.asBytes())
     }
 
-    val directoryName = cumulativeHasher.hash().toString()
+    return cumulativeHasher.hash().toString()
+}
+
+fun cacheExpensiveOperation(
+    cacheDirectory: Path,
+    operationName: String,
+    cacheKey: Iterable<Any>,
+    vararg outputPaths: Path,
+    generate: (List<Path>) -> Unit,
+) = cacheOperation(cacheDirectory, operationName, legacyOperationKey(cacheKey), outputPaths.toList(), generate)
+
+fun cacheOrderedOperation(
+    cacheDirectory: Path,
+    operationName: String,
+    cacheKey: Iterable<Any>,
+    vararg outputPaths: Path,
+    generate: (List<Path>) -> Unit,
+) = cacheOperation(cacheDirectory, operationName, operationCacheKey(cacheKey), outputPaths.toList(), generate)
+
+private fun cacheOperation(
+    cacheDirectory: Path,
+    operationName: String,
+    directoryName: String,
+    outputPaths: List<Path>,
+    generate: (List<Path>) -> Unit,
+) {
 
     val cachedOperationDirectoryName = cacheDirectory
         .resolve("cached-operations")
@@ -168,7 +223,6 @@ fun cacheExpensiveOperation(
     cachedOperationDirectoryName.createDirectories()
 
     withLock(cachedOperationDirectoryName.resolve("lock")) {
-        val outputPaths = outputPaths.toList()
         val allCached = outputPaths.all {
             cachedOperationDirectoryName.resolve(it.name).exists()
         }
@@ -181,12 +235,12 @@ fun cacheExpensiveOperation(
                 outputPath.tryLink(cachedOutput)
             }
 
-            println("Cache hit for $operationName operation for $outputPaths")
+            operationLogger.lifecycle("Cache hit for {} operation for {}, cache hits 1/1 (100.0%)", operationName, outputPaths)
 
             return@withLock
         }
 
-        println("Cache miss for $operationName operation for $outputPaths")
+        operationLogger.lifecycle("Cache miss for {} operation for {}, cache hits 0/1 (0.0%)", operationName, outputPaths)
 
         val temporaryPaths = outputPaths.map { outputPath ->
             val temporaryPath =
