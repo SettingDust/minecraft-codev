@@ -3,44 +3,44 @@
   <groupId>com.jetbrains.plugins</groupId>
   <artifactId>net.msrandom.minecraft-codev</artifactId>
   <versioning>
-    <lastUpdated>20261208143354</lastUpdated>
+    <lastUpdated>20261208195513</lastUpdated>
     <snapshot>
-      <timestamp>20261208.143354</timestamp>
-      <buildNumber>5</buildNumber>
+      <timestamp>20261208.195513</timestamp>
+      <buildNumber>6</buildNumber>
     </snapshot>
     <snapshotVersions>
       <snapshotVersion>
-        <classifier>sources</classifier>
         <extension>jar</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
       </snapshotVersion>
       <snapshotVersion>
-        <extension>pom</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
+        <classifier>sources</classifier>
+        <extension>jar</extension>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
       </snapshotVersion>
       <snapshotVersion>
         <extension>module</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
-      </snapshotVersion>
-      <snapshotVersion>
-        <classifier>base</classifier>
-        <extension>jar</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
-      </snapshotVersion>
-      <snapshotVersion>
-        <extension>jar</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
       </snapshotVersion>
       <snapshotVersion>
         <classifier>javadoc</classifier>
         <extension>jar</extension>
-        <value>1.0-20261208.143354-5</value>
-        <updated>20261208143354</updated>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
+      </snapshotVersion>
+      <snapshotVersion>
+        <extension>pom</extension>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
+      </snapshotVersion>
+      <snapshotVersion>
+        <classifier>base</classifier>
+        <extension>jar</extension>
+        <value>1.0-20261208.195513-6</value>
+        <updated>20261208195513</updated>
       </snapshotVersion>
     </snapshotVersions>
   </versioning>

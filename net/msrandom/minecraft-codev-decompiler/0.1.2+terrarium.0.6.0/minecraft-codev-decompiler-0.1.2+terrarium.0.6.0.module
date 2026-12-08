@@ -1,0 +1,147 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "net.msrandom",
+    "module": "minecraft-codev-decompiler",
+    "version": "0.1.2+terrarium.0.6.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "files": [
+        {
+          "name": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0.jar",
+          "url": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0.jar",
+          "size": 25659,
+          "sha512": "9349813ee6c36d078bf0959af6e500b23c8f1e6277bfdf77d83bfc17ba6d036c29de28fff9919de64f8d0ba1e244ec75f307e4701c716eee6ddb5e2e9569e0e4",
+          "sha256": "76c611b9ccbfae41484fcf82bb4b71457b9c61b79d1fe8bd7c2eadc38115a83e",
+          "sha1": "509d5ec6dafcb9930ea1f63b48b040edd41c97b7",
+          "md5": "16a2916c48a5558eeb5fcba419c6d552"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib"
+        },
+        {
+          "group": "org.vineflower",
+          "module": "vineflower",
+          "version": {
+            "requires": "1.10.1"
+          }
+        },
+        {
+          "group": "org.ow2.asm",
+          "module": "asm-commons",
+          "version": {
+            "requires": "9.3"
+          }
+        },
+        {
+          "group": "com.dynatrace.hash4j",
+          "module": "hash4j",
+          "version": {
+            "requires": "0.31.0"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-core",
+          "version": {
+            "requires": "0.1.2+terrarium.0.7.3"
+          }
+        }
+      ],
+      "dependencyConstraints": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0.jar",
+          "url": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0.jar",
+          "size": 25659,
+          "sha512": "9349813ee6c36d078bf0959af6e500b23c8f1e6277bfdf77d83bfc17ba6d036c29de28fff9919de64f8d0ba1e244ec75f307e4701c716eee6ddb5e2e9569e0e4",
+          "sha256": "76c611b9ccbfae41484fcf82bb4b71457b9c61b79d1fe8bd7c2eadc38115a83e",
+          "sha1": "509d5ec6dafcb9930ea1f63b48b040edd41c97b7",
+          "md5": "16a2916c48a5558eeb5fcba419c6d552"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0-sources.jar",
+          "url": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0-sources.jar",
+          "size": 5503,
+          "sha512": "c193a1e0374d90ead06b4126e673aded69f8fe25af8957468f843ea2f758c76a3d66b73b67f3937135a65c0900e937eaf5eb66dffe6e7c3423eca7d957039951",
+          "sha256": "2a958ff907053842be1e62a45487aef0b737c19053b6eec13517bdb827c477bf",
+          "sha1": "232541470c5e08ae66136f77a3bcaf53e0f40de3",
+          "md5": "4e09202bd87650ca9bd49de532c9d8ea"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0-javadoc.jar",
+          "url": "minecraft-codev-decompiler-0.1.2+terrarium.0.6.0-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    }
+  ]
+}

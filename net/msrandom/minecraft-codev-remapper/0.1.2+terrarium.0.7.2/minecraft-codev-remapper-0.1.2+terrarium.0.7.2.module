@@ -1,0 +1,198 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "net.msrandom",
+    "module": "minecraft-codev-remapper",
+    "version": "0.1.2+terrarium.0.7.2",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.0"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "net.fabricmc",
+          "module": "mapping-io",
+          "version": {
+            "requires": "0.7.1"
+          }
+        },
+        {
+          "group": "net.fabricmc",
+          "module": "tiny-remapper",
+          "version": {
+            "requires": "0.11.0"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-core",
+          "version": {
+            "requires": "0.1.2+terrarium.0.7.3"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-includes",
+          "version": {
+            "requires": "0.1.2+terrarium.0.6.5"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2.jar",
+          "url": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2.jar",
+          "size": 197513,
+          "sha512": "12f658a723b00ad688da7f33625194c2dda23184218534ec024aad7893f29601dfa171421af279a2cb1b734eea48d7bf72a48981c0a2217ac6b0ca09d7e38e60",
+          "sha256": "e97f34cb77af690dcacf82e5ca1a54420ae5b55f4e027139a8a3eb55ec68838c",
+          "sha1": "b9e9686476c0476d318c0a3066958926975f3f59",
+          "md5": "5dcbb281d1e3f65c411794b2044d8a4a"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.environment": "standard-jvm",
+        "org.gradle.jvm.version": 11,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime",
+        "org.jetbrains.kotlin.platform.type": "jvm"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib"
+        },
+        {
+          "group": "com.dynatrace.hash4j",
+          "module": "hash4j",
+          "version": {
+            "requires": "0.31.0"
+          }
+        },
+        {
+          "group": "net.fabricmc",
+          "module": "mercury",
+          "version": {
+            "requires": "0.4.2"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-metadata-jvm",
+          "version": {
+            "requires": "2.1.21"
+          }
+        },
+        {
+          "group": "net.fabricmc",
+          "module": "mapping-io",
+          "version": {
+            "requires": "0.7.1"
+          }
+        },
+        {
+          "group": "net.fabricmc",
+          "module": "tiny-remapper",
+          "version": {
+            "requires": "0.11.0"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-core",
+          "version": {
+            "requires": "0.1.2+terrarium.0.7.3"
+          }
+        },
+        {
+          "group": "net.msrandom",
+          "module": "minecraft-codev-includes",
+          "version": {
+            "requires": "0.1.2+terrarium.0.6.5"
+          }
+        }
+      ],
+      "dependencyConstraints": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.3.0"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2.jar",
+          "url": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2.jar",
+          "size": 197513,
+          "sha512": "12f658a723b00ad688da7f33625194c2dda23184218534ec024aad7893f29601dfa171421af279a2cb1b734eea48d7bf72a48981c0a2217ac6b0ca09d7e38e60",
+          "sha256": "e97f34cb77af690dcacf82e5ca1a54420ae5b55f4e027139a8a3eb55ec68838c",
+          "sha1": "b9e9686476c0476d318c0a3066958926975f3f59",
+          "md5": "5dcbb281d1e3f65c411794b2044d8a4a"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2-sources.jar",
+          "url": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2-sources.jar",
+          "size": 23110,
+          "sha512": "ded6e06c0ef69b72419f211193f392d69bf74bcc0a51e9aeb2f154d7e95c0d476418c37cc7d6bb743d566cb2666f6c0b5897e235c225783906f95089832b8e92",
+          "sha256": "4700db499fed80563b5746359ba6b1f327154be3998b5a876c0c834c51d2174e",
+          "sha1": "dbb8adf8f76db629ae00abd976104a9d0b1a9834",
+          "md5": "3aeb6f81b9b42596c25175409b9d994d"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2-javadoc.jar",
+          "url": "minecraft-codev-remapper-0.1.2+terrarium.0.7.2-javadoc.jar",
+          "size": 261,
+          "sha512": "1487e5a20c9e4d74f298e07c42e96a61be11b7a768c3fbc199ee138cd68e1fc2267d1cfe3f11f288acc05df755315344d052cc5f6f751f126ab4fe1caa5125ea",
+          "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3",
+          "sha1": "2ad14aed781c4a73ed4dbb421966d408a0a06686",
+          "md5": "f43436d6bec321290f6af228ad602604"
+        }
+      ]
+    }
+  ]
+}
