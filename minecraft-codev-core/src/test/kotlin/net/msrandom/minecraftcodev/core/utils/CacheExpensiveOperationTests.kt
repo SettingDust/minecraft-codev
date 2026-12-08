@@ -226,7 +226,8 @@ class CacheExpensiveOperationTests {
         private fun awaitLockWait(thread: Thread) {
             awaitCondition("cache caller did not wait in withLock") {
                 assertTrue(thread.isAlive, "cache caller finished before waiting")
-                thread.state == Thread.State.TIMED_WAITING && thread.stackTrace.any {
+                val state = thread.state
+                (state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING) && thread.stackTrace.any {
                     it.className == "net.msrandom.minecraftcodev.core.utils.CacheKt" && it.methodName == "withLock"
                 }
             }

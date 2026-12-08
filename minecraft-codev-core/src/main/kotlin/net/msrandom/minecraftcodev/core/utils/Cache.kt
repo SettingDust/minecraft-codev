@@ -18,6 +18,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.io.path.*
 
 fun <R : Any> RepositoryResourceAccessor.withCachedResource(
@@ -84,26 +87,31 @@ internal fun clientJarPath(
     version: String,
 ) = getVanillaExtractJarPath(cacheDirectory, version, "client")
 
+private val processLocks = ConcurrentHashMap<Path, ReentrantLock>()
+
 @Blocking
 private fun withLock(path: Path, action: () -> Unit) {
-    FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-        while (true) {
-            val lock = try {
-                channel.tryLock()
-            } catch (_: OverlappingFileLockException) {
-                null
-            }
+    val processLock = processLocks.computeIfAbsent(path) {
+        ReentrantLock()
+    }
 
-            if (lock == null) {
-                sleep(1000)
-                continue
-            }
+    processLock.withLock {
+        if (processLock.holdCount > 1) {
+            return action()
+        }
 
-            try {
-                action()
-                return
-            } finally {
-                lock.release()
+        FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
+            while (true) {
+                val lock = try {
+                    channel.tryLock()
+                } catch (_: OverlappingFileLockException) {
+                    null
+                }
+                lock?.use {
+                    return action()
+                }
+
+                sleep(50)
             }
         }
     }
