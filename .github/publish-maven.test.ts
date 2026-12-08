@@ -556,7 +556,7 @@ Deno.test("MPC-I02 local Git transaction contract", async (test) => {
       "different post-push commit",
     ]
   ) {
-    await test.step(`${fault}: possible completed write is not success`, async () => {
+    await test.step(`${fault}: verify the destination after one push`, async () => {
       const f = await fixture();
       await seed(f);
       await Deno.writeTextFile(`${f.payload}/added.txt`, "new\n");
@@ -599,8 +599,9 @@ Deno.test("MPC-I02 local Git transaction contract", async (test) => {
       };
       const run = await f.invoke(`synthetic ${fault} after actual write`);
       assert(
-        run.result.status === "failed" && run.result.remoteMayHaveChanged &&
-          run.result.message.includes("may have completed"),
+        run.result.remoteMayHaveChanged && (fault === "lost acknowledgement"
+          ? run.result.status === "published"
+          : run.result.status === "failed" && run.result.message.includes("may have completed")),
         JSON.stringify(run.result),
       );
       assert(
@@ -611,7 +612,7 @@ Deno.test("MPC-I02 local Git transaction contract", async (test) => {
         assert(
           run.after.commit === run.result.commit &&
             run.after.tree === run.result.tree,
-          "Actual intended write despite failed confirmation",
+          "Destination contains the intended commit and tree",
         );
       } else {assert(
           run.after.paths.includes("winner.txt"),
@@ -875,7 +876,7 @@ Deno.test("cleanup failure preserves transaction results", async (test) => {
         result.base === await f.head() && result.source === f.sha &&
         result.message.endsWith("; no destination push attempted"), JSON.stringify(result));
     });
-    await test.step("write with lost acknowledgement remains uncertain failed", async () => {
+    await test.step("read-back confirms a write after acknowledgement loss", async () => {
       f.producer = async (_base, candidate) => {
         await copy(f.payload, candidate);
         await Deno.writeTextFile(`${candidate}/addition.txt`, "new local bytes");
@@ -888,12 +889,11 @@ Deno.test("cleanup failure preserves transaction results", async (test) => {
         return { ...output, code: 1, stderr: "synthetic lost acknowledgement" };
       };
       const result = await invoke();
-      failed(result, "synthetic lost acknowledgement");
+      assert(result.status === "published", JSON.stringify(result));
       const after = await f.snapshot();
       assert(result.remoteMayHaveChanged && result.commit === after.commit &&
         result.tree === after.tree && result.observedRemote === result.commit &&
-        result.base !== result.commit && result.source === f.sha &&
-        result.message.endsWith("; a destination write may have completed without confirmation"),
+        result.base !== result.commit && result.source === f.sha,
         JSON.stringify(result));
     });
     await test.step("CLI JSON and exit codes survive cleanup warnings", async () => {

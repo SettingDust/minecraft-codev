@@ -331,7 +331,7 @@ export async function publishMaven(
     // Even a failed transport may have written the ref. Observe, but never retry or claim no effect.
     result.observedRemote = await remoteHead(destination, true);
     assert(
-      push.code === 0,
+      push.code === 0 || result.observedRemote === result.commit,
       `Push failed or acknowledgement lost (${push.code}); destination may already have changed: ${
         push.stderr || push.stdout
       }`,
@@ -381,5 +381,9 @@ if (import.meta.main) {
   }
   const result = await publishMaven({ ref, sha, remote, checkout });
   console.log(JSON.stringify(result));
+  const output = Deno.env.get("GITHUB_OUTPUT");
+  if (output) {
+    await Deno.writeTextFile(output, `status=${result.status}\n`, { append: true });
+  }
   if (result.status === "failed") Deno.exitCode = 1;
 }

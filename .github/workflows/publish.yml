@@ -24,7 +24,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-          token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: false
 
       - name: Install the Java 8 doclet used for published Javadocs
@@ -60,12 +59,13 @@ jobs:
           deno-version: 2.9.4
 
       - name: Publish complete Maven tree
+        id: publication
         shell: bash
         env:
           SOURCE_REF: ${{ github.ref }}
           SOURCE_SHA: ${{ github.sha }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # Scratch Git admin cannot use checkout-local authentication.
           auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
@@ -77,15 +77,8 @@ jobs:
               .github/publish-maven.ts \
               "$SOURCE_REF" "$SOURCE_SHA" "$REPOSITORY_URL"
 
-      - uses: actions/create-github-app-token@v2
-        id: hub-token
-        with:
-          app-id: ${{ vars.HUB_APP_ID }}
-          private-key: ${{ secrets.HUB_APP_PRIVATE_KEY }}
-          owner: SettingDust
-          repositories: static-maven-hub
-          permission-actions: write
       - name: Request Static Maven Hub sync
+        if: steps.publication.outputs.status == 'published' || steps.publication.outputs.status == 'no-op'
         uses: SettingDust/static-maven-hub/request-sync@main
         with:
-          token: ${{ steps.hub-token.outputs.token }}
+          token: ${{ secrets.HUB_SYNC_TOKEN }}
