@@ -1,6 +1,9 @@
 package net.msrandom.minecraftcodev.decompiler
 
 import net.msrandom.minecraftcodev.core.utils.ClassResultCache
+import net.msrandom.minecraftcodev.decompiler.task.DECOMPILE_OPERATION_VERSION
+import net.msrandom.minecraftcodev.decompiler.task.Decompile
+import org.gradle.testfixtures.ProjectBuilder
 import org.jetbrains.java.decompiler.main.decompiler.BaseDecompiler
 import org.jetbrains.java.decompiler.main.decompiler.SingleFileSaver
 import org.jetbrains.java.decompiler.main.decompiler.PrintStreamLogger
@@ -17,6 +20,34 @@ import java.util.zip.ZipFile
 import javax.tools.ToolProvider
 
 class DecompileGroupCacheTest {
+    @Test
+    fun fingerprintsLibraryDirectoriesWhenTheyAppear(@TempDir directory: Path) {
+        val project = ProjectBuilder.builder().withProjectDir(directory.toFile()).build()
+        val task = project.tasks.create("decompileFixture", Decompile::class.java)
+        val input = directory.resolve("input.jar")
+        JarOutputStream(Files.newOutputStream(input)).use { jar ->
+            jar.putNextEntry(JarEntry("fixture.txt"))
+            jar.write(1)
+            jar.closeEntry()
+        }
+        val library = directory.resolve("classes")
+        val cache = directory.resolve("cache")
+        task.inputFile.set(input.toFile())
+        task.outputFile.set(directory.resolve("sources.jar").toFile())
+        task.cacheDirectory.set(cache.toFile())
+        task.classpath.from(library.toFile())
+
+        fun cacheEntries() = Files.list(cache.resolve("cached-operations/decompile-$DECOMPILE_OPERATION_VERSION")).use { it.count() }
+        assertEquals(setOf(library.toFile()), task.classpath.files)
+        task.decompile()
+        assertEquals(1L, cacheEntries())
+        Files.createDirectory(library)
+        task.decompile()
+        assertEquals(2L, cacheEntries())
+        task.decompile()
+        assertEquals(2L, cacheEntries())
+    }
+
     @Test
     fun comparesColdWarmAndPartialVineflowerOutput(@TempDir directory: Path) {
         val input = directory.resolve("input.jar")

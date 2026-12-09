@@ -14,6 +14,7 @@ import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import java.nio.file.Files
 
 const val DECOMPILE_OPERATION_VERSION = 3
 
@@ -49,7 +50,8 @@ abstract class Decompile : DefaultTask() {
     fun decompile() {
         val input = inputFile.getAsPath()
 
-        val libraries = classpath.files.map { it.toPath() }
+        // Empty source sets may declare a classes directory that their producer never creates.
+        val libraries = classpath.files.map { it.toPath() }.filterNot { Files.notExists(it) }
         val directory = cacheDirectory.getAsPath()
         cacheOrderedOperation(directory, "decompile-$DECOMPILE_OPERATION_VERSION", listOf(input) + libraries, outputFile.getAsPath()) { (output) ->
             val cache = ClassResultCache(directory.resolve("vineflower-groups-$DECOMPILE_OPERATION_VERSION"))

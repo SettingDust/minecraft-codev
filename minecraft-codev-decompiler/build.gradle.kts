@@ -19,3 +19,7 @@ dependencies {
 
     implementation(projects.minecraftCodevCore)
 }
+
+tasks.test {
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.current()) })
+}
