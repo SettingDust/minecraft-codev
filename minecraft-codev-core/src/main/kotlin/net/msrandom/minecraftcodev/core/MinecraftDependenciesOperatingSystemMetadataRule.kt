@@ -59,7 +59,7 @@ abstract class MinecraftDependenciesOperatingSystemMetadataRule @Inject construc
                         if (library.name.classifier == null) {
                             val download = library.downloads.classifiers[system] ?: continue
 
-                            download.path.substringAfterLast('/')
+                            add(download.path.substringAfterLast('/'))
                         }
                     }
                 }
