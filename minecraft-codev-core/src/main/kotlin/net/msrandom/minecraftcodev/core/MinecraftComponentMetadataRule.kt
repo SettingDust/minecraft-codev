@@ -59,7 +59,11 @@ abstract class MinecraftComponentMetadataRule<T : Any> @Inject constructor(
                 val versionDependencies = sidedDependencies.map(ModuleLibraryIdentifier::load)
 
                 for (dependency in versionDependencies) {
-                    add(dependency.toString())
+                    add(dependency.toString()) {
+                        version {
+                            strictly(dependency.version)
+                        }
+                    }
                 }
             }
         }
