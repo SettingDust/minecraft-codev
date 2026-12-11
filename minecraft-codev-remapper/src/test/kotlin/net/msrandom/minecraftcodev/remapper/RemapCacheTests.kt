@@ -117,7 +117,7 @@ class RemapCacheTests {
     }
 
     @Test
-    fun changingOneIndependentClassReusesItsSibling() {
+    fun changingOneClassRebuildsTheWholeJar() {
         val fixture = fixture()
         val cache = root.resolve("class-cache")
         val sibling = type("B", "java/lang/Object", method = true)
@@ -125,20 +125,20 @@ class RemapCacheTests {
             "sample/A.class" to type("A", "java/lang/Object", method = true, constant = constant),
             "sample/B.class" to sibling,
         ))
-        fun entries() = Files.walk(cache.resolve("remap-classes")).use { paths -> paths.filter(Files::isRegularFile).count() }
         input(Opcodes.ICONST_1)
         val initial = contents(task(fixture, cache))
-        assertEquals(2L, entries())
+        assertEquals(1, operationCount(cache))
         input(Opcodes.ICONST_2)
         val hot = contents(task(fixture, cache))
-        assertEquals(3L, entries())
+        assertEquals(2, operationCount(cache))
+        assertEquals(false, Files.exists(cache.resolve("remap-classes")))
         assertNotEquals(initial.getValue("sample/A.class"), hot.getValue("sample/A.class"))
         assertEquals(initial.getValue("sample/B.class"), hot.getValue("sample/B.class"))
         assertEquals(contents(task(fixture, root.resolve("cold-independent"))), hot)
     }
 
     @Test
-    fun resourceChangesReuseInheritedClassesAndRefmapsBypassClassCache() {
+    fun remapsInheritedMethodsAfterResourceChangesAndWithRefmaps() {
         val fixture = fixture()
         val cache = root.resolve("resource-cache")
         val child = type("Child", "sample/Parent", invoke = true)
@@ -158,9 +158,7 @@ class RemapCacheTests {
         assertEquals("two".toByteArray().toList(), contents(hot).getValue("data/value.txt"))
         assertEquals(contents(task(fixture, root.resolve("cold-resource"))), contents(hot))
         input("three", refmap = true)
-        val bypassCache = root.resolve("refmap-cache")
-        assertInvocation(task(fixture, bypassCache), "left")
-        assertEquals(false, Files.exists(bypassCache.resolve("remap-classes")))
+        assertInvocation(task(fixture, cache), "left")
     }
 
     @Test

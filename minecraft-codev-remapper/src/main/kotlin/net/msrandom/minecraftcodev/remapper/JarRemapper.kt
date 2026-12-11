@@ -9,8 +9,6 @@ import net.fabricmc.tinyremapper.extension.mixin.MixinExtension
 import net.msrandom.minecraftcodev.core.utils.zipFileSystem
 import net.msrandom.minecraftcodev.remapper.extra.InnerClassRemapper
 import net.msrandom.minecraftcodev.remapper.extra.SimpleFallbackRemapper
-import org.gradle.api.logging.Logging
-import java.io.IOException
 import java.io.File
 import java.nio.file.Path
 import java.util.EnumSet
@@ -25,7 +23,9 @@ private fun hasRefmaps(path: Path) = zipFileSystem(path).use {
 }
 
 object JarRemapper {
+    // Keep the published JVM overloads and Kotlin default-argument bridge for existing callers.
     @JvmOverloads
+    @Suppress("UNUSED_PARAMETER")
     @Synchronized
     fun remap(
         mappings: MappingTreeView,
@@ -39,18 +39,8 @@ object JarRemapper {
     ) {
         val sourceNamespaceId = mappings.getNamespaceId(sourceNamespace)
         val targetNamespaceId = mappings.getNamespaceId(targetNamespace)
-        val logger = Logging.getLogger(JarRemapper::class.java)
-        var cache = if (cacheDirectory != null && mappingFile != null) {
-            try {
-                RemapClassCache.scan(input, cacheDirectory, mappingFile, sourceNamespace, targetNamespace, classpath)
-            } catch (failure: IOException) {
-                logger.info("Could not index remap class cache", failure)
-                null
-            }
-        } else null
         val builder = TinyRemapper
             .newRemapper()
-            .extraPreApplyVisitor { cls, next -> cache?.visitor(cls.name, next) ?: next }
             .ignoreFieldDesc(true)
             .renameInvalidLocals(true)
             .rebuildSourceFilenames(true)
@@ -97,23 +87,7 @@ object JarRemapper {
                     remapper.readInputsAsync(input),
                 ).join()
 
-                val activeCache = cache?.takeIf { candidate ->
-                    try {
-                        candidate.prepare(remapper)
-                    } catch (failure: IOException) {
-                        logger.info("Could not read remap class cache", failure)
-                        false
-                    }
-                }
-                cache = activeCache
-                if (activeCache == null) {
-                    logger.lifecycle("Remap class cache hits 0/0 (0.0%), bypassed for {}", input)
-                    remapper.apply(it)
-                } else {
-                    val outputConsumer = it
-                    remapper.apply { name, bytes -> outputConsumer.accept(name, activeCache.result(name, bytes)) }
-                    activeCache.log()
-                }
+                remapper.apply(it)
             }
 
             zipFileSystem(output).use { fs ->

@@ -12,7 +12,6 @@ gradlePlugin {
 }
 
 dependencies {
-    implementation("com.dynatrace.hash4j:hash4j:0.31.0")
     api(group = "net.fabricmc", name = "mapping-io", version = "0.7.1")
     api(group = "net.fabricmc", name = "tiny-remapper", version = "0.11.0")
 
