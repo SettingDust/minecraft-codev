@@ -125,8 +125,6 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
                 inputPath,
                 output,
                 classpath,
-                parameters.cacheDirectory.getAsPath(),
-                parameters.mappings.getAsPath(),
             )
 
             zipFileSystem(output).use { outputFs ->
@@ -163,8 +161,6 @@ abstract class RemapAction : TransformAction<RemapAction.Parameters> {
                                 input,
                                 output,
                                 classpath,
-                                parameters.cacheDirectory.getAsPath(),
-                                parameters.mappings.getAsPath(),
                             )
                         }
                     }

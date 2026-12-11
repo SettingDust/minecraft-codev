@@ -15,7 +15,7 @@ import java.util.jar.JarOutputStream
 
 class AccessWidenCacheTest {
     @Test
-    fun reportsWholeJarAndClassHits(@TempDir project: Path) {
+    fun cachesOnlyWholeJarsAndRebuildsForChangedInputs(@TempDir project: Path) {
         Files.writeString(project.resolve("settings.gradle"), "rootProject.name = 'aw-cache'")
         Files.writeString(project.resolve("build.gradle"), """
             plugins { id "minecraft-codev-access-widener" apply false }
@@ -23,6 +23,7 @@ class AccessWidenCacheTest {
                 inputFile.set(layout.projectDirectory.file("input.jar"))
                 accessWideners.from(layout.projectDirectory.file("test.accesswidener"))
                 outputFile.set(layout.projectDirectory.file("output.jar"))
+                cacheDirectory.set(layout.projectDirectory.dir("cache"))
             }
         """.trimIndent())
         Files.writeString(project.resolve("test.accesswidener"), "accessWidener v2 named\naccessible class example/Owner\n")
@@ -43,18 +44,22 @@ class AccessWidenCacheTest {
             .withArguments("widen", "--offline", "--no-build-cache", "--rerun-tasks")
         writeInput("first")
         val cold = runner.build().output
-        assertTrue(cold.contains("Access widener class cache hits 0/1 (0.0%)"), cold)
+        assertTrue(!cold.contains("Cache hit for access-widen-"), cold)
         val warm = runner.build().output
-        assertTrue(warm.contains("Cache hit for access-widen-") && warm.contains("cache hits 1/1 (100.0%)"), warm)
+        assertTrue(warm.contains("Cache hit for access-widen-"), warm)
         writeInput("second")
         val partial = runner.build().output
-        assertTrue(partial.contains("Access widener class cache hits 1/1 (100.0%)"), partial)
-        Files.writeString(project.resolve("test.accesswidener"), "accessWidener v2 named\naccessible class example/Owner\naccessible class example/Unrelated\n")
+        assertTrue(!partial.contains("Cache hit for access-widen-"), partial)
+        Files.writeString(project.resolve("test.accesswidener"), "accessWidener v2 named\nextendable class example/Owner\n")
         val changedRules = runner.build().output
-        assertTrue(changedRules.contains("Access widener class cache hits 1/1 (100.0%)"), changedRules)
+        assertTrue(!changedRules.contains("Cache hit for access-widen-"), changedRules)
         JarFile(project.resolve("output.jar").toFile()).use { jar ->
             val access = jar.getInputStream(jar.getJarEntry("example/Owner.class")).use { ClassReader(it).access }
             assertTrue(access and Opcodes.ACC_PUBLIC != 0)
+            assertTrue(access and Opcodes.ACC_FINAL == 0)
+            assertTrue(jar.getInputStream(jar.getJarEntry("marker.txt")).use { it.readBytes().decodeToString() } == "second")
         }
+        assertTrue(Files.notExists(project.resolve("cache/access-classes-v5")))
+        assertTrue(Files.notExists(project.resolve("cache/access-inner-classes-v1")))
     }
 }

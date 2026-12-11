@@ -1,10 +1,5 @@
 package net.msrandom.minecraftcodev.accesswidener
 
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import net.msrandom.minecraftcodev.core.utils.RawJarHashes
-import net.msrandom.minecraftcodev.core.utils.ClassResultCache
 import net.msrandom.minecraftcodev.core.utils.cacheOrderedOperation
 import net.msrandom.minecraftcodev.core.utils.getAsPath
 import net.msrandom.minecraftcodev.core.utils.getLocalCacheDirectoryProvider
@@ -28,7 +23,6 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.objectweb.asm.ClassReader
-import org.objectweb.asm.ClassVisitor
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import java.nio.file.Path
@@ -80,7 +74,7 @@ abstract class AccessWiden : DefaultTask() {
         cacheDirectory.set(getLocalCacheDirectoryProvider(project))
     }
 
-    private fun accessWiden(outputPath: Path, cache: ClassResultCache, hashes: RawJarHashes) {
+    private fun accessWiden(outputPath: Path) {
         val input = inputFile.get().toPath()
 
         val accessModifiers = loadAccessWideners(
@@ -89,7 +83,6 @@ abstract class AccessWiden : DefaultTask() {
             namedSource.getOrElse(false),
         )
 
-        val headers = ClassResultCache(cacheDirectory.getAsPath().resolve("access-inner-classes-v1"))
         zipFileSystem(input).use { inputZip ->
             zipFileSystem(outputPath, true).use { outputZip ->
                 inputZip.getPath("/").walk {
@@ -110,43 +103,14 @@ abstract class AccessWiden : DefaultTask() {
                             continue
                         }
 
-                        val fingerprint = hashes.fingerprint(name.removePrefix("/"))
-                        val context = ruleContext(path, className, fingerprint, headers, accessModifiers)
-                        outputPath.writeBytes(cache.getOrCompute(context, fingerprint) {
-                            val writer = ClassWriter(0)
-                            path.inputStream().use { ClassReader(it) }.accept(AccessModifierClassVisitor(Opcodes.ASM9, writer, accessModifiers), 0)
-                            writer.toByteArray()
-                        })
+                        val reader = path.inputStream().use(::ClassReader)
+                        val writer = ClassWriter(0)
+                        reader.accept(AccessModifierClassVisitor(Opcodes.ASM9, writer, accessModifiers), 0)
+                        outputPath.writeBytes(writer.toByteArray())
                     }
                 }
             }
         }
-    }
-
-    private fun ruleContext(
-        path: Path,
-        className: String,
-        fingerprint: ByteArray,
-        headers: ClassResultCache,
-        accessModifiers: AccessModifiers,
-    ): ByteArray {
-        val referenced = headers.getOrCompute(byteArrayOf(), fingerprint) {
-            val names = sortedSetOf<String>()
-            val visitor = object : ClassVisitor(Opcodes.ASM9) {
-                override fun visitInnerClass(name: String, outerName: String?, innerName: String?, access: Int) {
-                    names.add(name)
-                }
-            }
-            path.inputStream().use { ClassReader(it) }.accept(visitor, ClassReader.SKIP_CODE or ClassReader.SKIP_DEBUG or ClassReader.SKIP_FRAMES)
-            Json.encodeToString(names.toList()).encodeToByteArray()
-        }
-        val rules = mutableMapOf(className to accessModifiers.classes.getValue(className))
-        for (name in Json.decodeFromString<List<String>>(referenced.decodeToString())) {
-            if (name == className) continue
-            val model = accessModifiers.classes[name] ?: continue
-            rules[name] = AccessModifiers.ClassModel(model.accessTransform)
-        }
-        return Json.encodeToString(rules).encodeToByteArray()
     }
 
     @TaskAction
@@ -161,7 +125,6 @@ abstract class AccessWiden : DefaultTask() {
             add(inputFile.getAsPath())
         }
 
-        val cache = ClassResultCache(cacheDirectory.getAsPath().resolve("access-classes-v5"))
         cacheOrderedOperation(
             cacheDirectory.getAsPath(),
             "access-widen-$ACCESS_WIDEN_OPERATION_VERSION",
@@ -172,9 +135,8 @@ abstract class AccessWiden : DefaultTask() {
             if (accessWideners.isEmpty) {
                 output.tryLink(input)
             } else {
-                RawJarHashes(input).use { accessWiden(output, cache, it) }
+                accessWiden(output)
             }
         }
-        logger.lifecycle("Access widener class cache hits {}", cache.summary())
     }
 }

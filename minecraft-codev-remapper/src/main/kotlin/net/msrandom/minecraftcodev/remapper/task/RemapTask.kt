@@ -97,8 +97,6 @@ abstract class RemapTask : DefaultTask() {
                 inputFile.getAsPath(),
                 output,
                 classpath,
-                cacheDirectory.getAsPath(),
-                this.mappings.getAsPath(),
             )
         }
     }
