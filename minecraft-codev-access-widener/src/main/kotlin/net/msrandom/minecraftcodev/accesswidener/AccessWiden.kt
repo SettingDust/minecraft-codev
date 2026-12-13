@@ -32,8 +32,9 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.inputStream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
 
-const val ACCESS_WIDEN_OPERATION_VERSION = 3
+const val ACCESS_WIDEN_OPERATION_VERSION = 4
 
 @CacheableTask
 abstract class AccessWiden : DefaultTask() {
@@ -59,6 +60,10 @@ abstract class AccessWiden : DefaultTask() {
     abstract val outputFile: RegularFileProperty
         @OutputFile get
 
+    abstract val neoForgeInterfaceInjectionData: RegularFileProperty
+        @Optional
+        @OutputFile get
+
     abstract val cacheDirectory: DirectoryProperty
         @Internal get
 
@@ -74,14 +79,8 @@ abstract class AccessWiden : DefaultTask() {
         cacheDirectory.set(getLocalCacheDirectoryProvider(project))
     }
 
-    private fun accessWiden(outputPath: Path) {
+    private fun accessWiden(outputPath: Path, accessModifiers: AccessModifiers) {
         val input = inputFile.get().toPath()
-
-        val accessModifiers = loadAccessWideners(
-            accessWideners,
-            namespace.takeIf(Property<*>::isPresent)?.get(),
-            namedSource.getOrElse(false),
-        )
 
         zipFileSystem(input).use { inputZip ->
             zipFileSystem(outputPath, true).use { outputZip ->
@@ -125,6 +124,12 @@ abstract class AccessWiden : DefaultTask() {
             add(inputFile.getAsPath())
         }
 
+        val accessModifiers = loadAccessWideners(
+            accessWideners,
+            namespace.takeIf(Property<*>::isPresent)?.get(),
+            namedSource.getOrElse(false),
+        )
+
         cacheOrderedOperation(
             cacheDirectory.getAsPath(),
             "access-widen-$ACCESS_WIDEN_OPERATION_VERSION",
@@ -135,8 +140,14 @@ abstract class AccessWiden : DefaultTask() {
             if (accessWideners.isEmpty) {
                 output.tryLink(input)
             } else {
-                accessWiden(output)
+                accessWiden(output, accessModifiers)
             }
+        }
+
+        if (neoForgeInterfaceInjectionData.isPresent) {
+            val output = neoForgeInterfaceInjectionData.get().asFile.toPath()
+            output.parent.createDirectories()
+            output.writeText(accessModifiers.toNeoForgeInterfaceInjectionData())
         }
     }
 }

@@ -22,6 +22,7 @@ class AccessTransformJsonTests {
             visitClass("example/Owner", AccessTransform.of(AccessChange.PRIVATE, ModifierChange.ADD))
             visitMethod("example/Owner", "run", "()V", AccessTransform.of(AccessChange.PROTECTED, ModifierChange.NONE))
             visitField("example/Owner", "value", null, AccessTransform.of(AccessChange.PUBLIC, ModifierChange.REMOVE))
+            visitInjectedInterface("example/Owner", "example/Injected<+Ljava/lang/CharSequence;>", true)
         }
         val encoded = Json.encodeToString(model)
         val owner = Json.parseToJsonElement(encoded).jsonObject.getValue("classes").jsonObject.getValue("example/Owner").jsonObject
@@ -34,6 +35,12 @@ class AccessTransformJsonTests {
             Json.parseToJsonElement("""{"accessChange":"PUBLIC","finalChange":"REMOVE"}"""),
             owner.getValue("fields").jsonObject.getValue("value").jsonObject.getValue("accessTransform"),
         )
+        assertEquals(
+            Json.parseToJsonElement(
+                """[{"interfaceName":"example/Injected<+Ljava/lang/CharSequence;>","transitive":true}]""",
+            ),
+            owner.getValue("injectedInterfaces"),
+        )
 
         val decoded = Json.decodeFromString<AccessModifiers>(encoded)
         assertEquals(model, decoded)
@@ -43,6 +50,19 @@ class AccessTransformJsonTests {
         assertEquals(Opcodes.ACC_PRIVATE or Opcodes.ACC_FINAL or Opcodes.ACC_SYNTHETIC, aggregated.getClassAccess(Opcodes.ACC_PUBLIC or Opcodes.ACC_SYNTHETIC, "example/Owner"))
         assertEquals(Opcodes.ACC_PROTECTED or Opcodes.ACC_FINAL or Opcodes.ACC_STATIC, aggregated.getMethodAccess(Opcodes.ACC_PUBLIC or Opcodes.ACC_FINAL or Opcodes.ACC_STATIC, "example/Owner", "run", "()V"))
         assertEquals(Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC, aggregated.getFieldAccess(Opcodes.ACC_PRIVATE or Opcodes.ACC_FINAL or Opcodes.ACC_STATIC, "example/Owner", "value", "I"))
+    }
+
+    @Test
+    fun `only transitive interface injections are retained`() {
+        val modifiers = AccessModifiers(namedSource = true).onlyTransitives().apply {
+            visitInjectedInterface("example/Owner", "example/Transitive", true)
+            visitInjectedInterface("example/Owner", "example/Local", false)
+        }
+
+        assertEquals(
+            setOf("example/Transitive"),
+            modifiers.classes.getValue("example/Owner").injectedInterfaces.map { it.interfaceName }.toSet(),
+        )
     }
 
     @Test

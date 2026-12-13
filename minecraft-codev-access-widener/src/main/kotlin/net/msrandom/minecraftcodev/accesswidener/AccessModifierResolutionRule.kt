@@ -35,6 +35,9 @@ fun mapAccessWidenerNamespace(visitor: ClassTweakerVisitor, source: String, targ
             visitor.visitHeader(newNamespace)
         }
 
+        override fun visitInjectedInterface(owner: String, interfaceName: String, transitive: Boolean) =
+            visitor.visitInjectedInterface(owner, interfaceName, transitive)
+
         override fun visitAccessWidener(owner: String): AccessWidenerVisitor {
             val awVisitor = visitor.visitAccessWidener(owner) ?: return object : AccessWidenerVisitor {}
 

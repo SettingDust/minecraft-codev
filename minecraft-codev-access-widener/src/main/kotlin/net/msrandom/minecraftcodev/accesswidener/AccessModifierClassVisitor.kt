@@ -23,13 +23,29 @@ class AccessModifierClassVisitor(
         className = name
         classAccess = access
 
+        val originalInterfaces = interfaces.filterNotNull()
+        val injectedInterfaces = modifiers.classes[name]?.injectedInterfaces.orEmpty().map { it.interfaceName }
+        val injectedInterfacesToAdd = injectedInterfaces.filter {
+            it.substringBefore('<') !in originalInterfaces
+        }
+        val updatedInterfaces = (originalInterfaces + injectedInterfacesToAdd.map { it.substringBefore('<') }).distinct()
+        val updatedSignature = if (injectedInterfacesToAdd.isEmpty()) {
+            signature
+        } else {
+            val baseSignature = signature ?: buildString {
+                if (superName.isNotEmpty()) append('L').append(superName).append(';')
+                for (interfaceName in originalInterfaces) append('L').append(interfaceName).append(';')
+            }
+            baseSignature + injectedInterfacesToAdd.joinToString("") { "L$it;" }
+        }
+
         super.visit(
             version,
             modifiers.getClassAccess(access, name),
             name,
-            signature,
+            updatedSignature,
             superName,
-            interfaces,
+            updatedInterfaces.toTypedArray(),
         )
     }
 
