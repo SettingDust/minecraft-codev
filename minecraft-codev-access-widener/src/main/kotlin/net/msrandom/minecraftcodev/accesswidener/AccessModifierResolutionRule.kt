@@ -14,6 +14,8 @@ import org.gradle.api.file.FileCollection
 import java.io.File
 import java.nio.file.Path
 import kotlin.io.path.inputStream
+import kotlin.io.path.exists
+import kotlin.io.path.readText
 
 val ACCESS_WIDENER_EXTENSIONS = setOf("accesswidener", "ct")
 
@@ -65,14 +67,34 @@ fun mapAccessWidenerNamespace(visitor: ClassTweakerVisitor, source: String, targ
 class AccessModifierResolutionData(
     visitor: AccessModifiers,
     val namespace: String?,
-) : ResolutionData<AccessModifiers>(visitor)
+) : ResolutionData<AccessModifiers>(visitor) {
+    internal var embeddedInjections: Set<File> = emptySet()
+}
 
 interface AccessModifierResolutionRule : ResolutionRule<AccessModifierResolutionData>
 
 interface ZipAccessModifierResolutionRule : ZipResolutionRule<AccessModifierResolutionData>
 
+// Observe the already-open archive without consuming it: Fabric/Forge rules still run.
+private val embeddedInterfaceInjections = object : ZipAccessModifierResolutionRule {
+    override fun load(
+        path: Path,
+        fileSystem: java.nio.file.FileSystem,
+        isJar: Boolean,
+        data: AccessModifierResolutionData,
+    ): Boolean {
+        if (isJar && path.toFile() in data.embeddedInjections) {
+            val entry = fileSystem.getPath("/META-INF/interfaceinjection.json")
+            if (entry.exists()) data.visitor.readInjectionData(path.toFile(), entry.readText())
+        }
+        return false
+    }
+}
+
 class ZipAccessModifierResolutionRuleHandler :
-    ZipResolutionRuleHandler<AccessModifierResolutionData, ZipAccessModifierResolutionRule>(serviceLoader()),
+    ZipResolutionRuleHandler<AccessModifierResolutionData, ZipAccessModifierResolutionRule>(
+        listOf(embeddedInterfaceInjections) + serviceLoader<ZipAccessModifierResolutionRule>(),
+    ),
     AccessModifierResolutionRule
 
 class AccessWidenerResolutionRule : AccessModifierResolutionRule {
@@ -115,10 +137,12 @@ internal fun loadAccessWideners(
     files: FileCollection,
     namespace: String?,
     namedSource: Boolean,
+    embeddedInjections: Set<File> = emptySet(),
 ): AccessModifiers {
     val widener = AccessModifiers(false, namespace, namedSource)
 
     val data = AccessModifierResolutionData(widener, namespace)
+    data.embeddedInjections = embeddedInjections
 
     for (file in files) {
         for (rule in accessModifierResolutionRules) {

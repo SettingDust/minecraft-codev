@@ -244,13 +244,8 @@ data class AccessModifiers(
         }
     }
 
-    fun canModifyAccess(name: String) =
-        classes[name]?.let {
-            it.accessTransform != AccessTransform.EMPTY ||
-                it.methods.isNotEmpty() ||
-                it.fields.isNotEmpty() ||
-                it.injectedInterfaces.isNotEmpty()
-        } == true
+    // Empty enclosing models still need their InnerClasses entries rewritten.
+    fun canModifyAccess(name: String) = name in classes
 
     fun getClassAccess(
         access: Int,

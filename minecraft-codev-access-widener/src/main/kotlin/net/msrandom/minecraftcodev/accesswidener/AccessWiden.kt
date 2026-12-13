@@ -36,7 +36,7 @@ import kotlin.io.path.isRegularFile
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
-const val ACCESS_WIDEN_OPERATION_VERSION = 5
+const val ACCESS_WIDEN_OPERATION_VERSION = 6
 
 @CacheableTask
 abstract class AccessWiden : DefaultTask() {
@@ -127,33 +127,23 @@ abstract class AccessWiden : DefaultTask() {
 
     @TaskAction
     fun accessWiden() {
-        val injections = dependencyInterfaceInjections.mapNotNull { file ->
-            readInjectionData(file)?.let { file to it }
-        }
+        val injections = dependencyInterfaceInjections.files
+        val shared = accessWideners.files.filterTo(hashSetOf()) { it.extension == "jar" && it in injections }
         val cacheKey = buildList<Any> {
             add(namespace.orNull?.let { "namespace=$it" } ?: "no namespace")
             add("namedSource=${namedSource.getOrElse(false)}")
             for (widener in accessWideners) {
                 add(widener.extension)
                 add(widener.toPath())
+                // This JAR is already content-hashed. Selection changes when a variant takes precedence.
+                if (widener in shared) add("read-embedded-interface-injection")
             }
-            for ((_, json) in injections) {
-                add("dependency-interface-injection=$json")
+            for (file in injections) {
+                if (file in shared) continue
+                add("dependency-interface-injection=${file.extension}")
+                add(file.toPath())
             }
             add(inputFile.getAsPath())
-        }
-
-        val accessModifiers = loadAccessWideners(
-            accessWideners,
-            namespace.takeIf(Property<*>::isPresent)?.get(),
-            namedSource.getOrElse(false),
-        )
-        for ((file, json) in injections) {
-            try {
-                accessModifiers.readNeoForgeInterfaceInjectionData(json)
-            } catch (e: RuntimeException) {
-                throw IllegalArgumentException("Invalid interface injection data in $file: ${e.message}", e)
-            }
         }
 
         cacheOrderedOperation(
@@ -166,6 +156,13 @@ abstract class AccessWiden : DefaultTask() {
             if (accessWideners.isEmpty && injections.isEmpty()) {
                 output.tryLink(input)
             } else {
+                val accessModifiers = loadAccessWideners(
+                    accessWideners, namespace.orNull, namedSource.getOrElse(false), shared,
+                )
+                for (file in injections) {
+                    if (file in shared) continue
+                    readInjectionData(file)?.let { accessModifiers.readInjectionData(file, it) }
+                }
                 accessWiden(output, accessModifiers)
             }
         }
@@ -176,6 +173,14 @@ abstract class AccessWiden : DefaultTask() {
             val local = loadAccessWideners(localAccessWideners, namespace.orNull, namedSource.getOrElse(false))
             output.writeText(local.toNeoForgeInterfaceInjectionData())
         }
+    }
+}
+
+internal fun AccessModifiers.readInjectionData(file: File, json: String) {
+    try {
+        readNeoForgeInterfaceInjectionData(json)
+    } catch (e: RuntimeException) {
+        throw IllegalArgumentException("Invalid interface injection data in $file: ${e.message}", e)
     }
 }
 

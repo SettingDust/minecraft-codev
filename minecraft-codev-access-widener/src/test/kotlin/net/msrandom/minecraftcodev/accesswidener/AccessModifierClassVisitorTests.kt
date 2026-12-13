@@ -1,6 +1,7 @@
 package net.msrandom.minecraftcodev.accesswidener
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassVisitor
@@ -45,6 +46,21 @@ class AccessModifierClassVisitorTests {
 
         assertEquals(listOf("example/Injected"), result.interfaces)
         assertEquals("Ljava/lang/Object;Lexample/Injected;", result.signature)
+    }
+
+    @Test
+    fun `existing specialization must satisfy parameterized requests`() {
+        val signature = "<T:Ljava/lang/Object;>Ljava/lang/Object;Ljava/lang/Runnable;Lexample/Api<Ljava/util/List<TT;>;>;"
+        val interfaces = arrayOf("java/lang/Runnable", "example/Api")
+        val api = "example/Api<Ljava/util/List<TT;>;>"
+        assertEquals(signature, transform(signature, interfaces, api).signature)
+        assertEquals(signature, transform(signature, interfaces, "example/Api").signature)
+        assertThrows(IllegalArgumentException::class.java) {
+            transform(signature, interfaces, "example/Api<Ljava/lang/String;>")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            transform(null, interfaces, api)
+        }
     }
 
     private fun transform(
