@@ -22,11 +22,15 @@ class AccessWidenCacheTest {
             tasks.register("widen", net.msrandom.minecraftcodev.accesswidener.AccessWiden) {
                 inputFile.set(layout.projectDirectory.file("input.jar"))
                 accessWideners.from(layout.projectDirectory.file("test.accesswidener"))
+                dependencyInterfaceInjections.from(layout.projectDirectory.file("api.json"))
+                neoForgeInterfaceInjectionData.set(layout.projectDirectory.file("local.json"))
                 outputFile.set(layout.projectDirectory.file("output.jar"))
                 cacheDirectory.set(layout.projectDirectory.dir("cache"))
             }
         """.trimIndent())
         Files.writeString(project.resolve("test.accesswidener"), "accessWidener v2 named\naccessible class example/Owner\n")
+        val api = project.resolve("api.json")
+        Files.writeString(api, "{}")
         val owner = ClassWriter(0).apply {
             visit(Opcodes.V1_8, Opcodes.ACC_FINAL, "example/Owner", null, "java/lang/Object", null)
             visitEnd()
@@ -61,5 +65,13 @@ class AccessWidenCacheTest {
         }
         assertTrue(Files.notExists(project.resolve("cache/access-classes-v5")))
         assertTrue(Files.notExists(project.resolve("cache/access-inner-classes-v1")))
+        Files.writeString(api, """{"example/Owner":"example/DependencyApi"}""")
+        val changedData = runner.build().output
+        assertTrue(!changedData.contains("Cache hit for access-widen-"), changedData)
+        JarFile(project.resolve("output.jar").toFile()).use { jar ->
+            val interfaces = jar.getInputStream(jar.getJarEntry("example/Owner.class")).use { ClassReader(it).interfaces }
+            assertTrue(interfaces.contentEquals(arrayOf("example/DependencyApi")))
+        }
+        assertTrue(Files.readString(project.resolve("local.json")) == "{}")
     }
 }
