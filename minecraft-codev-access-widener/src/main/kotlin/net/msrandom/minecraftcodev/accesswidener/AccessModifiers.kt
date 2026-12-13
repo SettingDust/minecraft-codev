@@ -43,6 +43,9 @@ data class AccessModifiers(
 
         for ((className, classModel) in modifiers.classes) {
             visitClass(className, classModel.accessTransform)
+            for (injectedInterface in classModel.injectedInterfaces) {
+                visitInjectedInterface(className, injectedInterface.interfaceName, injectedInterface.transitive)
+            }
 
             for ((methodName, methodModels) in classModel.methods) {
                 for (methodModel in methodModels) {
@@ -72,6 +75,30 @@ data class AccessModifiers(
         }
 
         this.namespace = namespace
+    }
+
+    override fun visitInjectedInterface(owner: String, interfaceName: String, transitive: Boolean) {
+        if (!shouldVisit(transitive)) return
+
+        val classModel = classes.computeIfAbsent(owner) { ClassModel() }
+        val rawInterfaceName = interfaceName.substringBefore('<')
+        val existing = classModel.injectedInterfaces.firstOrNull {
+            it.interfaceName.substringBefore('<') == rawInterfaceName
+        }
+
+        if (existing != null && existing.interfaceName != interfaceName) {
+            throw UnsupportedOperationException(
+                "Interface $rawInterfaceName on $owner has conflicting generic signatures " +
+                    "${existing.interfaceName} and $interfaceName",
+            )
+        }
+
+        if (existing == null) {
+            classModel.injectedInterfaces.add(ClassModel.InjectedInterface(interfaceName, transitive))
+        } else if (transitive && !existing.transitive) {
+            classModel.injectedInterfaces.remove(existing)
+            classModel.injectedInterfaces.add(existing.copy(transitive = true))
+        }
     }
 
     override fun visitAccessWidener(owner: String): AccessWidenerVisitor {
@@ -159,6 +186,7 @@ data class AccessModifiers(
                     accessTransform.merge(existing.accessTransform),
                     existing.methods,
                     existing.fields,
+                    existing.injectedInterfaces,
                 )
             }
         }
@@ -216,6 +244,7 @@ data class AccessModifiers(
         }
     }
 
+    // Empty enclosing models still need their InnerClasses entries rewritten.
     fun canModifyAccess(name: String) = name in classes
 
     fun getClassAccess(
@@ -275,7 +304,12 @@ data class AccessModifiers(
         @Serializable(AccessTransformSerializer::class) val accessTransform: AccessTransform = AccessTransform.EMPTY,
         val methods: MutableMap<String, MutableList<MethodModel>> = hashMapOf(),
         val fields: MutableMap<String, FieldModel> = hashMapOf(),
+        val injectedInterfaces: MutableSet<InjectedInterface> = hashSetOf(),
     ) {
+        @Serializable
+        data class InjectedInterface(val interfaceName: String, val transitive: Boolean)
+
+
         private val methodSignatures
             get() =
                 methods.flatMapTo(hashSetOf()) { (name, methods) ->

@@ -25,15 +25,18 @@ import org.gradle.api.tasks.TaskAction
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
+import java.io.File
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.zip.ZipFile
 import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.inputStream
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.writeBytes
+import kotlin.io.path.writeText
 
-const val ACCESS_WIDEN_OPERATION_VERSION = 3
+const val ACCESS_WIDEN_OPERATION_VERSION = 6
 
 @CacheableTask
 abstract class AccessWiden : DefaultTask() {
@@ -45,6 +48,16 @@ abstract class AccessWiden : DefaultTask() {
         @InputFiles
         @PathSensitive(PathSensitivity.RELATIVE)
         get
+
+    /** Standalone JST data or fallback archives from the selected dependency components. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dependencyInterfaceInjections: ConfigurableFileCollection
+
+    /** Only declarations owned by this compilation may be exported as JST data. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val localAccessWideners: ConfigurableFileCollection
 
     abstract val namespace: Property<String>
         @Optional
@@ -59,10 +72,15 @@ abstract class AccessWiden : DefaultTask() {
     abstract val outputFile: RegularFileProperty
         @OutputFile get
 
+    abstract val neoForgeInterfaceInjectionData: RegularFileProperty
+        @Optional
+        @OutputFile get
+
     abstract val cacheDirectory: DirectoryProperty
         @Internal get
 
     init {
+        localAccessWideners.convention(accessWideners.filter { it.isAccessWidenerFile() })
         outputFile.convention(
             project.layout.file(
                 inputFile.map {
@@ -74,14 +92,8 @@ abstract class AccessWiden : DefaultTask() {
         cacheDirectory.set(getLocalCacheDirectoryProvider(project))
     }
 
-    private fun accessWiden(outputPath: Path) {
+    private fun accessWiden(outputPath: Path, accessModifiers: AccessModifiers) {
         val input = inputFile.get().toPath()
-
-        val accessModifiers = loadAccessWideners(
-            accessWideners,
-            namespace.takeIf(Property<*>::isPresent)?.get(),
-            namedSource.getOrElse(false),
-        )
 
         zipFileSystem(input).use { inputZip ->
             zipFileSystem(outputPath, true).use { outputZip ->
@@ -115,12 +127,21 @@ abstract class AccessWiden : DefaultTask() {
 
     @TaskAction
     fun accessWiden() {
+        val injections = dependencyInterfaceInjections.files
+        val shared = accessWideners.files.filterTo(hashSetOf()) { it.extension == "jar" && it in injections }
         val cacheKey = buildList<Any> {
             add(namespace.orNull?.let { "namespace=$it" } ?: "no namespace")
             add("namedSource=${namedSource.getOrElse(false)}")
             for (widener in accessWideners) {
                 add(widener.extension)
                 add(widener.toPath())
+                // This JAR is already content-hashed. Selection changes when a variant takes precedence.
+                if (widener in shared) add("read-embedded-interface-injection")
+            }
+            for (file in injections) {
+                if (file in shared) continue
+                add("dependency-interface-injection=${file.extension}")
+                add(file.toPath())
             }
             add(inputFile.getAsPath())
         }
@@ -132,11 +153,43 @@ abstract class AccessWiden : DefaultTask() {
             outputFile.getAsPath(),
         ) { (output) ->
             val input = inputFile.getAsPath()
-            if (accessWideners.isEmpty) {
+            if (accessWideners.isEmpty && injections.isEmpty()) {
                 output.tryLink(input)
             } else {
-                accessWiden(output)
+                val accessModifiers = loadAccessWideners(
+                    accessWideners, namespace.orNull, namedSource.getOrElse(false), shared,
+                )
+                for (file in injections) {
+                    if (file in shared) continue
+                    readInjectionData(file)?.let { accessModifiers.readInjectionData(file, it) }
+                }
+                accessWiden(output, accessModifiers)
             }
         }
+
+        if (neoForgeInterfaceInjectionData.isPresent) {
+            val output = neoForgeInterfaceInjectionData.get().asFile.toPath()
+            output.parent.createDirectories()
+            val local = loadAccessWideners(localAccessWideners, namespace.orNull, namedSource.getOrElse(false))
+            output.writeText(local.toNeoForgeInterfaceInjectionData())
+        }
     }
+}
+
+internal fun AccessModifiers.readInjectionData(file: File, json: String) {
+    try {
+        readNeoForgeInterfaceInjectionData(json)
+    } catch (e: RuntimeException) {
+        throw IllegalArgumentException("Invalid interface injection data in $file: ${e.message}", e)
+    }
+}
+
+private fun readInjectionData(file: File): String? = when {
+    file.extension.equals("json", ignoreCase = true) -> file.readText()
+    file.extension.equals("jar", ignoreCase = true) -> ZipFile(file).use { zip ->
+        zip.getEntry("META-INF/interfaceinjection.json")?.let { entry ->
+            zip.getInputStream(entry).bufferedReader().use { it.readText() }
+        }
+    }
+    else -> error("Expected interface injection JSON or dependency JAR: $file")
 }
