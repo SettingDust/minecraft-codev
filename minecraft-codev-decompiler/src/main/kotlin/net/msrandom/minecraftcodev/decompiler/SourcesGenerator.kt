@@ -1,6 +1,7 @@
 package net.msrandom.minecraftcodev.decompiler
 
 import net.msrandom.minecraftcodev.core.utils.ClassResultCache
+import net.msrandom.minecraftcodev.core.utils.operationCacheKey
 import org.jetbrains.java.decompiler.main.Fernflower
 import org.jetbrains.java.decompiler.main.decompiler.SingleFileSaver
 import org.jetbrains.java.decompiler.main.extern.IFernflowerLogger
@@ -12,6 +13,13 @@ import java.io.DataOutputStream
 import java.nio.file.Path
 
 object SourcesGenerator {
+    private val options = mapOf(IFernflowerPreferences.BYTECODE_SOURCE_MAPPING to "1")
+
+    internal val environment by lazy {
+        val implementation = Path.of(Fernflower::class.java.protectionDomain.codeSource.location.toURI())
+        operationCacheKey(listOf(implementation, options.toSortedMap().toString(), System.lineSeparator()))
+    }
+
     fun decompile(input: Path, output: Path, classpath: Collection<Path>) =
         decompile(input, output, classpath, null)
 
@@ -42,7 +50,6 @@ object SourcesGenerator {
             }
         }
         saver.use {
-            val options = mapOf(IFernflowerPreferences.BYTECODE_SOURCE_MAPPING to "1")
             val engine = object : Fernflower(saver, options, logger) {
                 override fun getClassEntryName(cl: StructClass, entry: String): String? {
                     val outputName = super.getClassEntryName(cl, entry) ?: return null
