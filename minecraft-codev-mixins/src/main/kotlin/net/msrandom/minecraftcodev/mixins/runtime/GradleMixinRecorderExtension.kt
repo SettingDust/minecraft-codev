@@ -17,7 +17,8 @@ import java.util.TreeSet
 
 /** Config and corresponding Mixin identities at the engine application callback. */
 internal class GradleMixinRecorderExtension @Throws(ReflectiveOperationException::class) constructor(
-    registered: List<Config>, originalEntries: Map<String, Set<String>>, private val context: String?
+    registered: List<Config>, originalEntries: Map<String, Set<String>>, private val context: String?,
+    private val srg: TinyMappingRemapper?,
 ) : IExtension {
     private val entries = IdentityHashMap<IMixinConfig, Set<String>>()
     private val notified = TreeMap<String, MutableSet<String>>()
@@ -31,7 +32,7 @@ internal class GradleMixinRecorderExtension @Throws(ReflectiveOperationException
         // The released binary exposes the callback identities only through this field.
         members = Class.forName("org.spongepowered.asm.mixin.transformer.TargetClassContext").getDeclaredField("mixins")
         members.isAccessible = true
-        if (members.type != SortedSet::class.java) throw IllegalStateException("Unsupported pinned notification surface")
+        if (members.type != SortedSet::class.java) throw IllegalStateException("Unsupported Mixin notification surface")
     }
 
     override fun checkActive(environment: MixinEnvironment): Boolean {
@@ -53,23 +54,37 @@ internal class GradleMixinRecorderExtension @Throws(ReflectiveOperationException
             if (context != null && !contexts.containsKey(context)) throw IllegalArgumentException("Unknown refmap context: $context in $name")
             if ((selected == null || !contexts.containsKey(selected)) && contexts.size > 1 && (!json.containsKey("mappings") || json.getValue("mappings").jsonObject.isEmpty()))
                 throw IllegalArgumentException("Refmap requires an explicit context: $name")
-            if (context != null) field.set(config, SelectedContext(mapper, context))
+            if (context != null || srg != null) {
+                val wrapper = if (loader.getResource("org/spongepowered/asm/mixin/refmap/IClassReferenceMapper.class") != null)
+                    FabricContext(mapper, context, srg) else SelectedContext(mapper, context, srg)
+                field.set(config, wrapper)
+            }
         } catch (failure: Exception) {
             throw IllegalStateException("Cannot select refmap context for ${config.name}", failure)
         }
         return true
     }
 
-    private class SelectedContext(private val delegate: IReferenceMapper, private val selected: String) : IReferenceMapper, IClassReferenceMapper {
+    private open class SelectedContext(
+        protected val delegate: IReferenceMapper, protected val selected: String?, private val srg: TinyMappingRemapper?,
+    ) : IReferenceMapper {
         override fun isDefault(): Boolean = delegate.isDefault
         override fun getResourceName(): String? = delegate.resourceName
         override fun getStatus(): String? = delegate.status
-        override fun getContext(): String = selected
-        override fun setContext(ignored: String?) {}
-        override fun remap(owner: String?, reference: String?): String? = delegate.remapWithContext(selected, owner, reference)
-        override fun remapWithContext(ignored: String?, owner: String?, reference: String?): String? = remap(owner, reference)
+        override fun getContext(): String? = selected ?: delegate.context
+        override fun setContext(value: String?) { if (selected == null) delegate.context = value }
+        override fun remap(owner: String?, reference: String?): String? = remapWithContext(context, owner, reference)
+        override fun remapWithContext(requested: String?, owner: String?, reference: String?): String? {
+            val mapped = delegate.remapWithContext(selected ?: requested, owner, reference) ?: return null
+            return srg?.remapSrgReference(mapped) ?: mapped
+        }
+    }
+
+    // Sponge releases do not ship the Fabric class-reference extension.
+    private class FabricContext(mapper: IReferenceMapper, context: String?, srg: TinyMappingRemapper?) :
+        SelectedContext(mapper, context, srg), IClassReferenceMapper {
         override fun remapClassName(owner: String?, name: String?): String? =
-            if (delegate is IClassReferenceMapper) delegate.remapClassNameWithContext(selected, owner, name) else name
+            if (delegate is IClassReferenceMapper) delegate.remapClassNameWithContext(context, owner, name) else name
         override fun remapClassNameWithContext(ignored: String?, owner: String?, name: String?): String? = remapClassName(owner, name)
     }
 

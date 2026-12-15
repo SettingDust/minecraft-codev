@@ -19,6 +19,8 @@ import java.util.Collections
 class IsolatedMixinService : MixinServiceAbstract() {
     override fun getName(): String = "Codev operation"
     override fun isValid(): Boolean = true
+    override fun getFeatureValidator(): IFeatureValidator = IFeatureValidator.ALLOW_ALL
+    override fun getAdviceProvider(): IAdviceProvider = IAdviceProvider.GENERIC
     override fun createLogger(name: String): ILogger = LoggerAdapterConsole(name)
     fun transformer(): IMixinTransformer = getInternal(IMixinTransformerFactory::class.java).createTransformer()
     override fun getClassProvider(): IClassProvider = object : IClassProvider {

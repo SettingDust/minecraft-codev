@@ -3,11 +3,12 @@ package net.msrandom.minecraftcodev.mixins.runtime
 import net.fabricmc.mappingio.MappingReader
 import net.fabricmc.mappingio.tree.MemoryMappingTree
 import net.fabricmc.mappingio.tree.MappingTreeView
+import org.objectweb.asm.ClassReader
 import org.spongepowered.asm.mixin.extensibility.IRemapper
 import java.nio.file.Files
 import java.nio.file.Paths
 
-/** Exact source-entry lookup; deliberately does not infer inheritance or nullable-descriptor matches. */
+/** Resolve refmap members against the named class hierarchy visible to this Mixin operation. */
 class TinyMappingRemapper @Throws(Exception::class) constructor(file: String?, sourceNamespace: String?, targetNamespace: String?) : IRemapper {
     private val tree = MemoryMappingTree()
     private val source: Int
@@ -23,22 +24,58 @@ class TinyMappingRemapper @Throws(Exception::class) constructor(file: String?, s
         if (source == MappingTreeView.NULL_NAMESPACE_ID || target == MappingTreeView.NULL_NAMESPACE_ID)
             throw IllegalArgumentException("Unknown mapping namespace: $sourceNamespace -> $targetNamespace")
     }
-    private fun member(owner: String?, name: String?, descriptor: String?, field: Boolean): String? {
-        if (name == null) return null
-        var match: MappingTreeView.MemberMappingView? = null
-        // shortcut: linear scan of supplied members; index only if mapping lookup profiling warrants it.
+    private val parents = mutableMapOf<String, List<String>>()
+
+    // Accessors resolve directly from the refmap without consulting the environment remapper.
+    // SRG member ids are global, but preserve the original if different owners disagree.
+    private val srgNames by lazy {
+        val names = mutableMapOf<String, String?>()
         for (cls in tree.classes) {
-            if (owner != null && owner != cls.getName(source)) continue
-            for (candidate in if (field) cls.fields else cls.methods) {
-                if (name != candidate.getName(source) || descriptor != null && descriptor != candidate.getDesc(source)) continue
-                if (match != null) {
-                    System.err.println("Ambiguous mapping selector: $owner/$name$descriptor; passthrough")
-                    return name
-                }
-                match = candidate
+            for (member in cls.methods.asSequence() + cls.fields.asSequence()) {
+                val name = member.getName(source) ?: continue
+                val mapped = member.getName(target)
+                names[name] = if (name in names && names[name] != mapped) null else mapped
             }
         }
-        return match?.getName(target) ?: name
+        names
+    }
+
+    private val srgMember = Regex("^(?:L[^;]+;)?([mf]_[0-9]+_)(?=[:(]|$)")
+
+    internal fun remapSrgReference(reference: String): String {
+        val member = srgMember.find(reference)?.groups?.get(1) ?: return reference
+        val mapped = srgNames[member.value] ?: return reference
+        return reference.replaceRange(member.range, mapped)
+    }
+
+    private fun parentsOf(owner: String): List<String> = parents.getOrPut(owner) {
+        val resource = tree.mapClassName(owner, source, target) + ".class"
+        javaClass.classLoader.getResourceAsStream(resource)?.use { stream ->
+            val reader = ClassReader(stream)
+            (listOfNotNull(reader.superName) + reader.interfaces).map { tree.mapClassName(it, target, source) }
+        }.orEmpty()
+    }
+
+    private fun member(owner: String?, name: String?, descriptor: String?, field: Boolean): String? {
+        if (name == null) return null
+        val desc = descriptor?.let { tree.mapDesc(it, target, source) }
+        fun candidates(cls: MappingTreeView.ClassMappingView) =
+            (if (field) cls.fields else cls.methods).filter {
+                name == it.getName(source) && (desc == null || desc == it.getDesc(source))
+            }
+
+        if (owner == null) return tree.classes.flatMap(::candidates).singleOrNull()?.getName(target) ?: name
+
+        // Mixin may already have mapped the owner or descriptor before asking for the member.
+        val start = tree.getClass(owner, source)?.getName(source) ?: tree.mapClassName(owner, target, source)
+        val seen = mutableSetOf(start)
+        var level = listOf(start)
+        while (level.isNotEmpty()) {
+            val matches = level.mapNotNull { tree.getClass(it, source) }.flatMap(::candidates)
+            if (matches.isNotEmpty()) return matches.map { it.getName(target) }.distinct().singleOrNull() ?: name
+            level = level.flatMap(::parentsOf).filter(seen::add)
+        }
+        return name
     }
     override fun mapMethodName(owner: String?, name: String?, descriptor: String?): String? = member(owner, name, descriptor, false)
     override fun mapFieldName(owner: String?, name: String?, descriptor: String?): String? = member(owner, name, descriptor, true)
