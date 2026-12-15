@@ -82,21 +82,24 @@ fun produceMixins(input: String, sources: List<String>, runtime: List<String>, s
         val stagedRecords = Files.createTempFile(recordsFile.parent, ".codev-mixin-", ".tmp").also { staged.add(it) }
         stage = "discovery"
         val environments = linkedMapOf<String, MutableSet<String>>()
-        configs = discoverMixinConfigs(input, sources, environments)
+        val owners = linkedMapOf<String, String>()
+        configs = discoverMixinConfigs(input, sources, environments, owners)
         stage = "runtime"
         val thread = Thread.currentThread()
         val previous = thread.contextClassLoader
+        val engine = projectMixinEngine(runtime)
         val notifications = try {
             IsolatingMixinClassLoader(
-                implementation.map { Paths.get(it).toUri().toURL() }.toTypedArray(),
-                (runtime + sources + input).map { Paths.get(it).toUri().toURL() }.toTypedArray()
+                implementationInputs(engine).map { Paths.get(it).toUri().toURL() }.toTypedArray(),
+                (runtime + sources + input).map { Paths.get(it).toUri().toURL() }.toTypedArray(),
+                engine?.let { Paths.get(it).toUri().toURL() }
             ).use { loader ->
                 try {
                     thread.contextClassLoader = loader
                     stage = "runtime initialization/selector restoration"
                     initializeMixinRuntime(loader)
                     stage = "runtime"
-                    val result = invokeApplyMixins(loader, input, stagedJar.toString(), side, configs, environments,
+                    val result = invokeApplyMixins(loader, input, stagedJar.toString(), side, configs, environments, owners,
                         mappingFile, sourceNamespace, targetNamespace, refmapContext)
                     stage = "runtime exit/close"
                     result
@@ -145,6 +148,7 @@ private fun invokeApplyMixins(
     side: String,
     configs: List<String>,
     environments: Map<String, Set<String>>,
+    owners: Map<String, String>,
     mappingFile: String?,
     sourceNamespace: String?,
     targetNamespace: String?,
@@ -152,8 +156,8 @@ private fun invokeApplyMixins(
 ): Map<String, Set<String>> = try {
     loader.loadClass("net.msrandom.minecraftcodev.mixins.runtime.ApplyMixinsKt")
         .getMethod("applyMixins", String::class.java, String::class.java, String::class.java,
-            List::class.java, Map::class.java, String::class.java, String::class.java, String::class.java, String::class.java)
-        .invoke(null, input, output, side, configs, environments,
+            List::class.java, Map::class.java, Map::class.java, String::class.java, String::class.java, String::class.java, String::class.java)
+        .invoke(null, input, output, side, configs, environments, owners,
             mappingFile, sourceNamespace, targetNamespace, refmapContext) as Map<String, Set<String>>
 } catch (wrapped: InvocationTargetException) { throw wrapped.cause ?: wrapped }
 

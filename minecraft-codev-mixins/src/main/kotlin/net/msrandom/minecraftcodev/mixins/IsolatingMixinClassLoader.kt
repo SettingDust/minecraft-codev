@@ -11,9 +11,13 @@ import java.util.Collections
 import java.util.Enumeration
 
 /** One disposable implementation domain, with ordered task classes and resources. */
-class IsolatingMixinClassLoader(implementation: Array<URL>, inputs: Array<URL>) : URLClassLoader(implementation, ClassLoader.getPlatformClassLoader()) {
+class IsolatingMixinClassLoader @JvmOverloads constructor(
+    implementation: Array<URL>, inputs: Array<URL>, projectEngine: URL? = null
+) : URLClassLoader(
+    implementation.filterNot { it == projectEngine }.toTypedArray(), ClassLoader.getPlatformClassLoader()
+) {
     // Never give task inputs to URLClassPath: it would insert Manifest Class-Path entries.
-    private val task: URLClassLoader = object : URLClassLoader(emptyArray(), null) {
+    private class ExplicitRoots(inputs: Array<URL>) : URLClassLoader(emptyArray(), null) {
         private val roots = inputs.map {
             require(it.protocol == "file") { "Non-local task input: $it" }
             Paths.get(it.toURI())
@@ -37,6 +41,11 @@ class IsolatingMixinClassLoader(implementation: Array<URL>, inputs: Array<URL>) 
             return null
         }
     }
+    private val task = ExplicitRoots(inputs)
+    private val engine = projectEngine?.let { ExplicitRoots(arrayOf(it)) }
+
+    private fun projectEngineClass(name: String) = engine != null &&
+        (name.startsWith("org.spongepowered.asm.") || name.startsWith("org.spongepowered.include."))
     companion object {
         private const val RUNTIME = "net.msrandom.minecraftcodev.mixins.runtime."
         private fun archivePath(name: String) {
@@ -64,11 +73,12 @@ class IsolatingMixinClassLoader(implementation: Array<URL>, inputs: Array<URL>) 
         var found = findLoadedClass(name)
         if (found == null) {
             try { found = parent.loadClass(name) } catch (absent: ClassNotFoundException) {
-                if (owned(name)) found = findClass(name)
+                if (owned(name) && !projectEngineClass(name)) found = findClass(name)
                 else {
                     val path = name.replace('.', '/') + ".class"
                     archivePath(path)
-                    val resource = uncached(task.findResource(path)) ?: throw absent
+                    val domain = if (projectEngineClass(name)) engine!! else task
+                    val resource = uncached(domain.findResource(path)) ?: throw absent
                     try {
                         stream(resource).use { stream ->
                             val bytes = stream.readAllBytes()
@@ -92,7 +102,22 @@ class IsolatingMixinClassLoader(implementation: Array<URL>, inputs: Array<URL>) 
     }
     override fun getResource(name: String): URL? {
         archivePath(name)
-        if (owned(name.replace('/', '.'))) return uncached(findResource(name))
+        // Upstream Sponge Mixin discovers its host through ServiceLoader, without Fabric selectors.
+        val provider = when (name) {
+            "META-INF/services/org.spongepowered.asm.service.IMixinService" -> "IsolatedMixinService"
+            "META-INF/services/org.spongepowered.asm.service.IMixinServiceBootstrap" -> "IsolatedMixinServiceBootstrap"
+            "META-INF/services/org.spongepowered.asm.service.IGlobalPropertyService" -> "IsolatedMixinGlobalPropertyService"
+            else -> null
+        }
+        if (provider != null) return URL(null, "codev:/$name", object : URLStreamHandler() {
+            override fun openConnection(url: URL) = object : URLConnection(url) {
+                override fun connect() {}
+                override fun getInputStream() = (RUNTIME + provider).byteInputStream()
+            }
+        })
+        val type = name.replace('/', '.')
+        if (projectEngineClass(type)) return uncached(engine!!.findResource(name))
+        if (owned(type)) return uncached(findResource(name))
         val platform = parent.getResource(name)
         if (platform != null && platform.protocol == "jrt") return platform
         return uncached(task.findResource(name))
@@ -102,5 +127,5 @@ class IsolatingMixinClassLoader(implementation: Array<URL>, inputs: Array<URL>) 
         return Collections.enumeration(if (resource == null) Collections.emptyList() else Collections.singletonList(resource))
     }
     @Throws(IOException::class)
-    override fun close() { task.use { super.close() } }
+    override fun close() { engine.use { task.use { super.close() } } }
 }

@@ -33,7 +33,7 @@ private fun active(environments: Set<String>, side: String): Boolean {
 /** Called by the host under the shared selector window, before any other child engine initialization. */
 fun initializeMixins() {
     MixinService.boot()
-    // The pinned engine has no property-service selector; install its child cache before GlobalProperties reads it.
+    // Install the operation-local property service before GlobalProperties reads it.
     val owner = MixinService::class.java.declaredFields.single { Modifier.isStatic(it.modifiers) && it.type == MixinService::class.java }
     owner.isAccessible = true
     val properties = MixinService::class.java.declaredFields.single { it.type == IGlobalPropertyService::class.java }
@@ -46,6 +46,7 @@ fun initializeMixins() {
 /** Only JDK values cross the operation boundary. */
 @Throws(Exception::class)
 fun applyMixins(input: String, output: String, side: String, discovered: List<String>, sides: Map<String, Set<String>>,
+    owners: Map<String, String>,
     mappingFile: String?, sourceNamespace: String?, targetNamespace: String?, context: String?): Map<String, Set<String>> {
     val configs = discovered.filter { active(sides.getValue(it), side) }
     val selectedSide = MixinEnvironment.Side.valueOf(side)
@@ -64,7 +65,11 @@ fun applyMixins(input: String, output: String, side: String, discovered: List<St
         environment.remappers.add(remapper)
     }
     for (config in configs) Mixins.addConfiguration(config)
-    val recorder = GradleMixinRecorderExtension(ArrayList(Mixins.getConfigs()), originalEntries, context)
+    if (Thread.currentThread().contextClassLoader.getResource("net/fabricmc/loader/api/metadata/version/VersionInterval.class") != null) {
+        decorateFabricConfigs(Mixins.getConfigs(), owners)
+    }
+    val recorder = GradleMixinRecorderExtension(ArrayList(Mixins.getConfigs()), originalEntries, context,
+        remapper.takeIf { sourceNamespace == "srg" })
     val transformer = (MixinService.getService() as IsolatedMixinService).transformer()
     (transformer.extensions as Extensions).add(recorder)
     JarFile(input).use { source ->

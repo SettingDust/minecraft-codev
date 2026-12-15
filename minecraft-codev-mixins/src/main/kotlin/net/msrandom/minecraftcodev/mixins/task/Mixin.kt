@@ -1,6 +1,7 @@
 package net.msrandom.minecraftcodev.mixins.task
 
 import net.msrandom.minecraftcodev.mixins.implementationInputs
+import net.msrandom.minecraftcodev.mixins.projectMixinEngine
 import net.msrandom.minecraftcodev.mixins.nativePropertyNames
 import net.msrandom.minecraftcodev.mixins.produceMixins
 import org.gradle.api.DefaultTask
@@ -51,7 +52,9 @@ abstract class Mixin : DefaultTask() {
     abstract val side: Property<String>
 
     @get:Classpath
-    val implementationClasspath: FileCollection = project.files(implementationInputs())
+    val implementationClasspath: FileCollection = project.files(classpath.elements.map { entries ->
+        implementationInputs(projectMixinEngine(entries.map { it.asFile.absolutePath }))
+    })
 
     @get:OutputFile
     abstract val outputFile: RegularFileProperty

@@ -53,10 +53,11 @@ class MixinFailureTransportTests {
                 initializeMixinRuntime(loader)
                 val method = loader.loadClass("net.msrandom.minecraftcodev.mixins.runtime.ApplyMixinsKt")
                     .getMethod("applyMixins", String::class.java, String::class.java, String::class.java,
-                        List::class.java, Map::class.java, String::class.java, String::class.java, String::class.java, String::class.java)
+                        List::class.java, Map::class.java, Map::class.java, String::class.java, String::class.java, String::class.java, String::class.java)
                 val failure = assertThrows(InvocationTargetException::class.java) {
                     method.invoke(null, target.toString(), root.resolve("staged.jar").toString(), "SERVER",
-                        listOf("fixture.json"), mapOf("fixture.json" to setOf("*")), null, null, null, "unknown")
+                        listOf("fixture.json"), mapOf("fixture.json" to setOf("*")), mapOf("fixture.json" to source.toString()),
+                        null, null, null, "unknown")
                 }.cause!!
                 assertEquals(mixinException, failure.javaClass.name)
                 assertSame(loader, failure.javaClass.classLoader)
