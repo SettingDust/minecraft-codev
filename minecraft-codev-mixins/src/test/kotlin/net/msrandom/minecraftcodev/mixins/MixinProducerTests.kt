@@ -1,12 +1,15 @@
 package net.msrandom.minecraftcodev.mixins
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 
 class MixinProducerTests {
     @TempDir lateinit var root: Path
+
+    private fun url(path: String) = Path.of(path).toUri().toURL()
 
     @Test fun projectEngineUsesLoaderThresholdsAndKeepsTheFirstCompleteEngine() {
         val runtime = System.getProperty("fixture.mixinRuntime").split(java.io.File.pathSeparator)
@@ -19,7 +22,6 @@ class MixinProducerTests {
         val entries = listOf(partial.toString()) + runtime + bundled.toString()
         val engine = requireNotNull(projectMixinEngine(entries))
         assertEquals(runtime.single { it.contains("sponge-mixin-") }, engine)
-        fun url(path: String) = Path.of(path).toUri().toURL()
         IsolatingMixinClassLoader(implementationInputs(engine).map(::url).toTypedArray(),
             entries.map(::url).toTypedArray(), url(engine)).use { loader ->
             val type = loader.loadClass("org.spongepowered.asm.launch.MixinBootstrap")
@@ -32,6 +34,17 @@ class MixinProducerTests {
                 val mod = parse.invoke(json, """{"depends":{"fabricloader":">=$version"}}""")
                 assertEquals(level, compat.invoke(null, mod))
             }
+        }
+    }
+
+    @Test fun mixinExtrasCanLookUpLoggerOnLegacySpongeEngine() {
+        val engine = System.getProperty("fixture.forgeMixin")
+        IsolatingMixinClassLoader(implementationInputs(engine).map(::url).toTypedArray(),
+            emptyArray(), url(engine)).use { loader ->
+            val service = loader.loadClass("org.spongepowered.asm.service.MixinService")
+                .getMethod("getService").invoke(null)
+            val getLogger = service.javaClass.getMethod("getLogger", String::class.java)
+            assertNotNull(getLogger.invoke(service, "MixinExtras"))
         }
     }
 

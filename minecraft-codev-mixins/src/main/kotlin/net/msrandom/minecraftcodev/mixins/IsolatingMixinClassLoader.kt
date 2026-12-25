@@ -1,5 +1,8 @@
 package net.msrandom.minecraftcodev.mixins
 
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.tree.ClassNode
 import java.io.*
 import java.net.*
 import java.nio.file.*
@@ -68,6 +71,23 @@ class IsolatingMixinClassLoader @JvmOverloads constructor(
             name.startsWith("org.spongepowered.asm.") || name.startsWith("org.spongepowered.include.") || name.startsWith("org.objectweb.asm.") ||
             name.startsWith("com.google.gson.") || name.startsWith("com.google.common.") || name.startsWith("com.google.thirdparty.")
     }
+    // MixinExtras reflects over all public descriptors, even when looking up only getLogger.
+    // Keep newer service hooks only if their return types exist in the selected engine.
+    override fun findClass(name: String): Class<*> {
+        if (name != RUNTIME + "IsolatedMixinService" || engine == null) return super.findClass(name)
+        val resource = uncached(findResource(name.replace('.', '/') + ".class")) ?: throw ClassNotFoundException(name)
+        val service = ClassNode()
+        stream(resource).use { ClassReader(it).accept(service, 0) }
+        service.methods.removeIf { method ->
+            (method.name == "getAdviceProvider" || method.name == "getFeatureValidator") &&
+                engine.findResource(org.objectweb.asm.Type.getReturnType(method.desc).internalName + ".class") == null
+        }
+        val writer = ClassWriter(0)
+        service.accept(writer)
+        val bytes = writer.toByteArray()
+        return defineClass(name, bytes, 0, bytes.size)
+    }
+
     @Synchronized
     override fun loadClass(name: String, resolve: Boolean): Class<*> {
         var found = findLoadedClass(name)

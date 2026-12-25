@@ -77,7 +77,8 @@ fun applyMixins(input: String, output: String, side: String, discovered: List<St
             for (entry in source.entries().toList().sortedBy { it.name }) {
                 require(entry.name.isNotBlank() && entry.name.none { it < ' ' } && !entry.name.startsWith("/") && !entry.name.contains('\\') && !entry.name.contains(':') && entry.name.split('/').none { it == "." || it == ".." }) { "Unsafe archive path: ${entry.name}" }
                 val copy = JarEntry(entry.name).apply { time = 0 }
-                if (entry.name.endsWith(".class")) {
+                // Package annotations may live inside a reserved Mixin package; preserve them as metadata.
+                if (entry.name.endsWith(".class") && entry.name.substringAfterLast('/') != "package-info.class") {
                     val bytes = source.getInputStream(entry).use { it.readAllBytes() }
                     val name = entry.name.removeSuffix(".class").replace('/', '.')
                     val transformed = try {
